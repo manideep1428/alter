@@ -1,12 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#eee9e3" />
+    <meta name="theme-color" content="#171615" />
     <meta name="description" content="My Alter (myalter.dev) is a personal AI co-worker that keeps track of what you’re working on and handles side tasks in the background." />
     <link rel="canonical" href="https://myalter.dev/" />
     <title>My Alter — a little more room for you</title>
+    <script>
+      try {
+        var saved = localStorage.getItem('myalter-theme');
+        var theme = saved === 'light' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
