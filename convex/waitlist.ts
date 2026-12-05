@@ -178,6 +178,7 @@ export const prepareOtp = internalMutation({
     const oldOtps = await ctx.db
       .query("waitlistOtps")
       .withIndex("by_email", (q) => q.eq("email", email))
+      .order("desc")
       .take(10);
 
     const now = Date.now();

@@ -47,23 +47,22 @@ export function WaitlistModal({
   const [otp, setOtp] = useState('')
   const [emailStatus, setEmailStatus] = useState<EmailAvailability>('idle')
   const [resendCooldown, setResendCooldown] = useState(0)
+  const [resendNotice, setResendNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isResending, setIsResending] = useState(false)
   const [phase, setPhase] = useState<AnimationPhase>('form')
   const [resultStatus, setResultStatus] = useState<'joined' | 'already_joined'>(
     'joined',
   )
 
   const nameInputRef = useRef<HTMLInputElement>(null)
-  const timersRef = useRef<number[]>([])
   const verifyingRef = useRef(false)
   const lastCheckedEmailRef = useRef('')
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
-  const clearTimers = () => {
-    timersRef.current.forEach((id) => window.clearTimeout(id))
-    timersRef.current = []
-  }
-
+  // Resend cooldown ticker
   useEffect(() => {
     if (resendCooldown <= 0) return
     const timer = window.setTimeout(
@@ -73,6 +72,7 @@ export function WaitlistModal({
     return () => window.clearTimeout(timer)
   }, [resendCooldown])
 
+  // Check whether entered email already exists on the waitlist
   useEffect(() => {
     if (!isOpen || phase !== 'form') return
     const trimmed = email.trim().toLowerCase()
@@ -100,7 +100,7 @@ export function WaitlistModal({
         .catch(() => {
           if (!cancelled) setEmailStatus('idle')
         })
-    }, 450)
+    }, 400)
 
     return () => {
       cancelled = true
@@ -108,41 +108,53 @@ export function WaitlistModal({
     }
   }, [email, isOpen, phase])
 
+  // Drive the 3-stage letter -> envelope -> mailbox animation cleanly
   useEffect(() => {
-    if (!isOpen) {
-      clearTimers()
-      return
-    }
+    if (!isOpen) return
 
-    setError(null)
+    if (phase === 'folding') {
+      const id = window.setTimeout(() => setPhase('closing'), 650)
+      return () => window.clearTimeout(id)
+    }
+    if (phase === 'closing') {
+      const id = window.setTimeout(() => setPhase('flying'), 700)
+      return () => window.clearTimeout(id)
+    }
+    if (phase === 'flying') {
+      const id = window.setTimeout(() => setPhase('delivered'), 1200)
+      return () => window.clearTimeout(id)
+    }
+  }, [isOpen, phase])
+
+  // Focus input when form opens & handle Escape key
+  useEffect(() => {
+    if (!isOpen) return
+
+    let focusTimer: number | undefined
     if (phase === 'form') {
-      const focusTimer = window.setTimeout(
-        () => nameInputRef.current?.focus(),
-        40,
-      )
-      timersRef.current.push(focusTimer)
+      focusTimer = window.setTimeout(() => nameInputRef.current?.focus(), 40)
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isSubmitting) {
-        onClose()
+      if (event.key === 'Escape' && !isSubmitting && !isResending) {
+        onCloseRef.current()
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => {
+      if (focusTimer !== undefined) window.clearTimeout(focusTimer)
       window.removeEventListener('keydown', handleKeyDown)
-      clearTimers()
     }
-  }, [isOpen, isSubmitting, onClose, phase])
+  }, [isOpen, isSubmitting, isResending, phase])
 
   if (!isOpen) return null
 
   const resetAndClose = () => {
-    if (isSubmitting) return
-    clearTimers()
+    if (isSubmitting || isResending) return
     verifyingRef.current = false
     setPhase('form')
     setError(null)
+    setResendNotice(null)
     setOtp('')
     setResendCooldown(0)
     if (phase === 'delivered') {
@@ -165,17 +177,12 @@ export function WaitlistModal({
       return
     }
 
-    clearTimers()
     setPhase('folding')
-    timersRef.current.push(
-      window.setTimeout(() => setPhase('closing'), 650),
-      window.setTimeout(() => setPhase('flying'), 1350),
-      window.setTimeout(() => setPhase('delivered'), 2550),
-    )
   }
 
-  const requestOtpCode = async () => {
+  const requestOtpCode = async (isResend = false) => {
     setError(null)
+    setResendNotice(null)
     const trimmedName = name.trim()
     const trimmedEmail = email.trim()
     const trimmedCountry = country.trim()
@@ -193,7 +200,12 @@ export function WaitlistModal({
       return
     }
 
-    setIsSubmitting(true)
+    if (isResend) {
+      setIsResending(true)
+    } else {
+      setIsSubmitting(true)
+    }
+
     try {
       const response = await postConvexApi<RequestOtpResponse>(
         '/api/waitlist/request-otp',
@@ -206,6 +218,8 @@ export function WaitlistModal({
       )
 
       setIsSubmitting(false)
+      setIsResending(false)
+
       if (response.status === 'already_joined') {
         setEmailStatus('exists')
         setResultStatus('already_joined')
@@ -215,9 +229,13 @@ export function WaitlistModal({
 
       setOtp('')
       setResendCooldown(30)
+      if (isResend) {
+        setResendNotice('A new 6-digit code was sent to your email.')
+      }
       setPhase('otp')
     } catch (err) {
       setIsSubmitting(false)
+      setIsResending(false)
       setError(
         err instanceof Error
           ? err.message
@@ -228,12 +246,13 @@ export function WaitlistModal({
 
   const handleFormSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    await requestOtpCode()
+    await requestOtpCode(false)
   }
 
   const submitOtpVerification = async (codeToVerify: string) => {
-    if (verifyingRef.current || isSubmitting) return
+    if (verifyingRef.current || isSubmitting || isResending) return
     setError(null)
+    setResendNotice(null)
 
     const cleanCode = codeToVerify.trim()
     if (!/^\d{6}$/.test(cleanCode)) {
@@ -289,7 +308,7 @@ export function WaitlistModal({
           type="button"
           className="waitlist-close"
           onClick={resetAndClose}
-          disabled={isSubmitting}
+          disabled={isSubmitting || isResending}
           aria-label="Close waitlist form"
         >
           ×
@@ -339,7 +358,7 @@ export function WaitlistModal({
               )}
               {emailStatus === 'exists' && (
                 <span className="email-status email-status--exists">
-                  Already on the waitlist — this email is registered.
+                  Already on the waitlist — this email is already registered.
                 </span>
               )}
               {emailStatus === 'available' && (
@@ -381,7 +400,7 @@ export function WaitlistModal({
               {isSubmitting
                 ? 'Sending code…'
                 : emailStatus === 'exists'
-                  ? 'Check status'
+                  ? 'View status'
                   : 'Continue'}
               <span aria-hidden="true">›</span>
             </button>
@@ -406,9 +425,15 @@ export function WaitlistModal({
                 onComplete={(completed) => {
                   void submitOtpVerification(completed)
                 }}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isResending}
               />
             </div>
+
+            {resendNotice && !error && (
+              <p className="email-status email-status--new" role="status">
+                {resendNotice}
+              </p>
+            )}
 
             {error && (
               <p className="waitlist-error" role="alert">
@@ -419,7 +444,7 @@ export function WaitlistModal({
             <button
               type="submit"
               className="waitlist-submit"
-              disabled={isSubmitting || otp.length < 6}
+              disabled={isSubmitting || isResending || otp.length < 6}
             >
               {isSubmitting ? 'Verifying…' : 'Send letter'}
               <span aria-hidden="true">›</span>
@@ -429,10 +454,11 @@ export function WaitlistModal({
               <button
                 type="button"
                 className="text-action-btn"
-                disabled={isSubmitting}
+                disabled={isSubmitting || isResending}
                 onClick={() => {
                   setPhase('form')
                   setError(null)
+                  setResendNotice(null)
                   setOtp('')
                 }}
               >
@@ -442,14 +468,16 @@ export function WaitlistModal({
               <button
                 type="button"
                 className="text-action-btn"
-                disabled={isSubmitting || resendCooldown > 0}
+                disabled={isSubmitting || isResending || resendCooldown > 0}
                 onClick={() => {
-                  void requestOtpCode()
+                  void requestOtpCode(true)
                 }}
               >
-                {resendCooldown > 0
-                  ? `Resend in ${resendCooldown}s`
-                  : 'Resend code'}
+                {isResending
+                  ? 'Sending…'
+                  : resendCooldown > 0
+                    ? `Resend in ${resendCooldown}s`
+                    : 'Resend code'}
               </button>
             </div>
           </form>
