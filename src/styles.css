@@ -115,13 +115,13 @@ button:focus-visible {
 .site-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  min-height: clamp(96px, 18vh, 178px);
+  align-items: baseline;
+  padding-bottom: 12px;
 }
 
 .brand {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   text-decoration: none;
 }
@@ -135,7 +135,7 @@ button:focus-visible {
 }
 
 .brand-name {
-  margin-top: 26px;
+  margin-top: 0;
   font-size: 10px;
   letter-spacing: -0.04em;
   color: var(--tone-accent);
@@ -144,7 +144,7 @@ button:focus-visible {
 .header-links {
   display: flex;
   gap: 30px;
-  padding-top: 14px;
+  padding-top: 0;
   font-size: 10px;
   color: var(--muted);
 }
@@ -173,8 +173,9 @@ button:focus-visible {
 .main-content {
   flex: 1;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
+  padding-block: clamp(16px, 3vh, 32px);
 }
 
 .intro {
@@ -925,6 +926,10 @@ button:focus-visible {
 }
 
 /* Footer & bottom-right theme toggle */
+.page-shell--legal .main-content {
+  align-items: flex-start;
+}
+
 .page-shell--legal .site-footer {
   padding-top: 28px;
 }
@@ -935,7 +940,7 @@ button:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 14px 20px;
-  padding-top: clamp(20px, 4vh, 56px);
+  padding-top: clamp(16px, 2.5vh, 28px);
   font-size: 10px;
   color: var(--muted);
 }
@@ -1066,7 +1071,7 @@ button:focus-visible {
   }
 
   .site-header {
-    min-height: clamp(92px, 14vh, 120px);
+    padding-bottom: 10px;
   }
 
   .brand-icon-home {
@@ -1114,7 +1119,7 @@ button:focus-visible {
 
   .site-footer {
     align-items: flex-end;
-    padding-top: clamp(28px, 5vh, 42px);
+    padding-top: clamp(18px, 3vh, 28px);
     font-size: 9px;
   }
 
