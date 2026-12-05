@@ -111,7 +111,6 @@ function App() {
       if (window.sessionStorage.getItem(TRACKED_QUERY_KEY) === queryString) {
         return
       }
-      window.sessionStorage.setItem(TRACKED_QUERY_KEY, queryString)
     } catch {
       // ignore storage errors
     }
@@ -127,9 +126,17 @@ function App() {
       token,
       queryString,
       referrer: document.referrer || undefined,
-    }).catch(() => {
-      // non-blocking attribution tracking
     })
+      .then(() => {
+        try {
+          window.sessionStorage.setItem(TRACKED_QUERY_KEY, queryString)
+        } catch {
+          // ignore storage errors
+        }
+      })
+      .catch(() => {
+        // non-blocking attribution tracking
+      })
   }, [])
 
   const navigateTo = (next: Route, hashTarget: string) => (
@@ -290,6 +297,9 @@ function App() {
         isLoading={isShareLoading}
         shareUrl={shareUrl}
         error={shareError}
+        onRetry={() => {
+          void handleOpenShare()
+        }}
         onClose={() => setIsShareOpen(false)}
       />
     </div>

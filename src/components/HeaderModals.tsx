@@ -70,6 +70,7 @@ interface InviteShareModalProps {
   isLoading: boolean
   shareUrl: string | null
   error: string | null
+  onRetry: () => void
   onClose: () => void
 }
 
@@ -78,9 +79,11 @@ export function InviteShareModal({
   isLoading,
   shareUrl,
   error,
+  onRetry,
   onClose,
 }: InviteShareModalProps) {
   const [copied, setCopied] = useState(false)
+  const urlInputRef = React.useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!isOpen) {
@@ -103,7 +106,12 @@ export function InviteShareModal({
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2200)
     } catch {
-      setCopied(false)
+      if (urlInputRef.current) {
+        urlInputRef.current.select()
+        document.execCommand('copy')
+        setCopied(true)
+        window.setTimeout(() => setCopied(false), 2200)
+      }
     }
   }
 
@@ -150,13 +158,25 @@ export function InviteShareModal({
         {isLoading ? (
           <p className="mini-modal-loading">Generating your share link…</p>
         ) : error ? (
-          <p className="waitlist-error" role="alert">
-            {error}
-          </p>
+          <>
+            <p className="waitlist-error" role="alert">
+              {error}
+            </p>
+            <div className="mini-modal-actions">
+              <button
+                type="button"
+                className="waitlist-submit"
+                onClick={onRetry}
+              >
+                Try again <span aria-hidden="true">›</span>
+              </button>
+            </div>
+          </>
         ) : shareUrl ? (
           <>
             <div className="share-url-row">
               <input
+                ref={urlInputRef}
                 type="text"
                 readOnly
                 value={shareUrl}

@@ -124,9 +124,20 @@ export async function sendWaitlistOtpEmail(params: {
   if (!response.ok) {
     const bodyText = await response.text().catch(() => "");
     console.error("Resend API error", response.status, bodyText);
+    let detail = "";
+    try {
+      const parsed = JSON.parse(bodyText) as { message?: unknown };
+      if (typeof parsed.message === "string" && parsed.message.trim()) {
+        detail = parsed.message.trim();
+      }
+    } catch {
+      // ignore JSON parse failure
+    }
     return {
       ok: false,
-      error: "Could not send verification email right now. Please try again shortly.",
+      error: detail
+        ? `Email send failed: ${detail}`
+        : `Email send failed (HTTP ${response.status}).`,
     };
   }
 

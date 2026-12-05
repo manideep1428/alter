@@ -1,10 +1,74 @@
-import { internalMutation } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 import { rateLimiter } from "./rateLimits";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const OTP_TTL_MS = 10 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
+
+export const checkEmailExists = internalQuery({
+  args: {
+    email: v.string(),
+  },
+  returns: v.object({
+    exists: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const email = args.email.trim().toLowerCase();
+    if (!EMAIL_REGEX.test(email)) {
+      return { exists: false };
+    }
+    const existing = await ctx.db
+      .query("waitlist")
+      .withIndex("by_email", (q) => q.eq("email", email))
+      .unique();
+    return { exists: Boolean(existing) };
+  },
+});
+
+export const checkRateLimitOnly = internalMutation({
+  args: {
+    ipAddress: v.string(),
+  },
+  returns: v.union(
+    v.object({ ok: v.literal(true) }),
+    v.object({
+      ok: v.literal(false),
+      retryAfterMs: v.number(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const burstLimit = await rateLimiter.limit(ctx, "apiByIp", {
+      key: args.ipAddress,
+    });
+    if (!burstLimit.ok) {
+      return { ok: false as const, retryAfterMs: burstLimit.retryAfter };
+    }
+    return { ok: true as const };
+  },
+});
+
+export const invalidatePendingOtp = internalMutation({
+  args: {
+    email: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const email = args.email.trim().toLowerCase();
+    const pending = await ctx.db
+      .query("waitlistOtps")
+      .withIndex("by_email", (q) => q.eq("email", email))
+      .order("desc")
+      .take(5);
+    const now = Date.now();
+    for (const row of pending) {
+      if (row.consumedAt === undefined) {
+        await ctx.db.patch("waitlistOtps", row._id, { consumedAt: now });
+      }
+    }
+    return null;
+  },
+});
 
 export async function hashOtp(email: string, code: string): Promise<string> {
   const data = new TextEncoder().encode(`${email.toLowerCase()}:${code}`);

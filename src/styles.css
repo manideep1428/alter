@@ -359,6 +359,15 @@ button:focus-visible {
   box-shadow: 3px 3px 0 var(--accent);
 }
 
+.email-status {
+  font-size: 10.5px;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+}
+.email-status--checking { color: var(--muted); }
+.email-status--exists { color: var(--tone-amber); font-weight: 700; }
+.email-status--new { color: var(--tone-mint); }
+
 .waitlist-error {
   margin: 0;
   padding: 7px 10px;

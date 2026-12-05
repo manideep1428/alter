@@ -11,10 +11,16 @@ type AnimationPhase =
   | 'flying'
   | 'delivered'
 
+type EmailAvailability = 'idle' | 'checking' | 'exists' | 'available'
+
 interface WaitlistModalProps {
   isOpen: boolean
   referralToken?: string | null
   onClose: () => void
+}
+
+type CheckEmailResponse = {
+  exists: boolean
 }
 
 type RequestOtpResponse =
@@ -28,6 +34,8 @@ type VerifyOtpResponse = {
   country: string
 }
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 export function WaitlistModal({
   isOpen,
   referralToken,
@@ -37,6 +45,7 @@ export function WaitlistModal({
   const [email, setEmail] = useState('')
   const [country, setCountry] = useState('')
   const [otp, setOtp] = useState('')
+  const [emailStatus, setEmailStatus] = useState<EmailAvailability>('idle')
   const [resendCooldown, setResendCooldown] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -47,6 +56,8 @@ export function WaitlistModal({
 
   const nameInputRef = useRef<HTMLInputElement>(null)
   const timersRef = useRef<number[]>([])
+  const verifyingRef = useRef(false)
+  const lastCheckedEmailRef = useRef('')
 
   const clearTimers = () => {
     timersRef.current.forEach((id) => window.clearTimeout(id))
@@ -61,6 +72,41 @@ export function WaitlistModal({
     )
     return () => window.clearTimeout(timer)
   }, [resendCooldown])
+
+  useEffect(() => {
+    if (!isOpen || phase !== 'form') return
+    const trimmed = email.trim().toLowerCase()
+
+    if (!EMAIL_REGEX.test(trimmed)) {
+      lastCheckedEmailRef.current = ''
+      setEmailStatus('idle')
+      return
+    }
+
+    if (trimmed === lastCheckedEmailRef.current) return
+
+    let cancelled = false
+    setEmailStatus('checking')
+
+    const timer = window.setTimeout(() => {
+      void postConvexApi<CheckEmailResponse>('/api/waitlist/check-email', {
+        email: trimmed,
+      })
+        .then((res) => {
+          if (cancelled) return
+          lastCheckedEmailRef.current = trimmed
+          setEmailStatus(res.exists ? 'exists' : 'available')
+        })
+        .catch(() => {
+          if (!cancelled) setEmailStatus('idle')
+        })
+    }, 450)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [email, isOpen, phase])
 
   useEffect(() => {
     if (!isOpen) {
@@ -94,6 +140,7 @@ export function WaitlistModal({
   const resetAndClose = () => {
     if (isSubmitting) return
     clearTimers()
+    verifyingRef.current = false
     setPhase('form')
     setError(null)
     setOtp('')
@@ -102,6 +149,8 @@ export function WaitlistModal({
       setName('')
       setEmail('')
       setCountry('')
+      setEmailStatus('idle')
+      lastCheckedEmailRef.current = ''
     }
     onClose()
   }
@@ -135,7 +184,7 @@ export function WaitlistModal({
       setError('Please enter your name.')
       return
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+    if (!EMAIL_REGEX.test(trimmedEmail)) {
       setError('Please enter a valid email address.')
       return
     }
@@ -158,8 +207,9 @@ export function WaitlistModal({
 
       setIsSubmitting(false)
       if (response.status === 'already_joined') {
+        setEmailStatus('exists')
         setResultStatus('already_joined')
-        startLetterAnimation()
+        setPhase('delivered')
         return
       }
 
@@ -182,7 +232,7 @@ export function WaitlistModal({
   }
 
   const submitOtpVerification = async (codeToVerify: string) => {
-    if (isSubmitting) return
+    if (verifyingRef.current || isSubmitting) return
     setError(null)
 
     const cleanCode = codeToVerify.trim()
@@ -191,6 +241,7 @@ export function WaitlistModal({
       return
     }
 
+    verifyingRef.current = true
     setIsSubmitting(true)
     try {
       const response = await postConvexApi<VerifyOtpResponse>(
@@ -201,10 +252,12 @@ export function WaitlistModal({
         },
       )
 
+      verifyingRef.current = false
       setIsSubmitting(false)
       setResultStatus(response.status)
       startLetterAnimation()
     } catch (err) {
+      verifyingRef.current = false
       setIsSubmitting(false)
       setError(
         err instanceof Error
@@ -279,6 +332,21 @@ export function WaitlistModal({
                 onChange={(e) => setEmail(e.target.value)}
                 required
               />
+              {emailStatus === 'checking' && (
+                <span className="email-status email-status--checking">
+                  Checking waitlist…
+                </span>
+              )}
+              {emailStatus === 'exists' && (
+                <span className="email-status email-status--exists">
+                  Already on the waitlist — this email is registered.
+                </span>
+              )}
+              {emailStatus === 'available' && (
+                <span className="email-status email-status--new">
+                  Not registered yet — we’ll send a 6-digit OTP to verify.
+                </span>
+              )}
             </div>
 
             <div className="field-group">
@@ -310,7 +378,11 @@ export function WaitlistModal({
               className="waitlist-submit"
               disabled={isSubmitting}
             >
-              {isSubmitting ? 'Sending code…' : 'Continue'}
+              {isSubmitting
+                ? 'Sending code…'
+                : emailStatus === 'exists'
+                  ? 'Check status'
+                  : 'Continue'}
               <span aria-hidden="true">›</span>
             </button>
           </form>
