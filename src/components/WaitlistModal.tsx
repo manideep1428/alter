@@ -1,25 +1,49 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { useMutation } from 'convex/react'
-import { api } from '../../convex/_generated/api'
 import { COUNTRIES } from '../data/countries'
+import { postConvexApi } from '../lib/convexHttp'
+import { OtpInput } from './OtpInput'
 
-type AnimationPhase = 'form' | 'folding' | 'closing' | 'flying' | 'delivered'
+type AnimationPhase =
+  | 'form'
+  | 'otp'
+  | 'folding'
+  | 'closing'
+  | 'flying'
+  | 'delivered'
 
 interface WaitlistModalProps {
   isOpen: boolean
+  referralToken?: string | null
   onClose: () => void
 }
 
-export function WaitlistModal({ isOpen, onClose }: WaitlistModalProps) {
-  const joinWaitlist = useMutation(api.waitlist.join)
+type RequestOtpResponse =
+  | { status: 'otp_sent' }
+  | { status: 'already_joined'; id: string }
 
+type VerifyOtpResponse = {
+  status: 'joined' | 'already_joined'
+  id: string
+  name: string
+  country: string
+}
+
+export function WaitlistModal({
+  isOpen,
+  referralToken,
+  onClose,
+}: WaitlistModalProps) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [country, setCountry] = useState('')
+  const [otp, setOtp] = useState('')
+  const [resendCooldown, setResendCooldown] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [phase, setPhase] = useState<AnimationPhase>('form')
-  const [resultStatus, setResultStatus] = useState<'joined' | 'already_joined'>('joined')
+  const [resultStatus, setResultStatus] = useState<'joined' | 'already_joined'>(
+    'joined',
+  )
 
   const nameInputRef = useRef<HTMLInputElement>(null)
   const timersRef = useRef<number[]>([])
@@ -30,29 +54,40 @@ export function WaitlistModal({ isOpen, onClose }: WaitlistModalProps) {
   }
 
   useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = window.setTimeout(
+      () => setResendCooldown((prev) => Math.max(0, prev - 1)),
+      1000,
+    )
+    return () => window.clearTimeout(timer)
+  }, [resendCooldown])
+
+  useEffect(() => {
     if (!isOpen) {
       clearTimers()
       return
     }
 
     setError(null)
-    const focusTimer = window.setTimeout(() => nameInputRef.current?.focus(), 40)
-    return () => {
-      window.clearTimeout(focusTimer)
-      clearTimers()
+    if (phase === 'form') {
+      const focusTimer = window.setTimeout(
+        () => nameInputRef.current?.focus(),
+        40,
+      )
+      timersRef.current.push(focusTimer)
     }
-  }, [isOpen])
 
-  useEffect(() => {
-    if (!isOpen) return
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !isSubmitting) {
         onClose()
       }
     }
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, isSubmitting, onClose])
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      clearTimers()
+    }
+  }, [isOpen, isSubmitting, onClose, phase])
 
   if (!isOpen) return null
 
@@ -61,6 +96,8 @@ export function WaitlistModal({ isOpen, onClose }: WaitlistModalProps) {
     clearTimers()
     setPhase('form')
     setError(null)
+    setOtp('')
+    setResendCooldown(0)
     if (phase === 'delivered') {
       setName('')
       setEmail('')
@@ -88,10 +125,8 @@ export function WaitlistModal({ isOpen, onClose }: WaitlistModalProps) {
     )
   }
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  const requestOtpCode = async () => {
     setError(null)
-
     const trimmedName = name.trim()
     const trimmedEmail = email.trim()
     const trimmedCountry = country.trim()
@@ -111,20 +146,77 @@ export function WaitlistModal({ isOpen, onClose }: WaitlistModalProps) {
 
     setIsSubmitting(true)
     try {
-      const result = await joinWaitlist({
-        name: trimmedName,
-        email: trimmedEmail,
-        country: trimmedCountry,
-      })
-      setResultStatus(result.status)
+      const response = await postConvexApi<RequestOtpResponse>(
+        '/api/waitlist/request-otp',
+        {
+          name: trimmedName,
+          email: trimmedEmail,
+          country: trimmedCountry,
+          referralToken: referralToken || undefined,
+        },
+      )
+
       setIsSubmitting(false)
+      if (response.status === 'already_joined') {
+        setResultStatus('already_joined')
+        startLetterAnimation()
+        return
+      }
+
+      setOtp('')
+      setResendCooldown(30)
+      setPhase('otp')
+    } catch (err) {
+      setIsSubmitting(false)
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not send verification code. Please try again.',
+      )
+    }
+  }
+
+  const handleFormSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    await requestOtpCode()
+  }
+
+  const submitOtpVerification = async (codeToVerify: string) => {
+    if (isSubmitting) return
+    setError(null)
+
+    const cleanCode = codeToVerify.trim()
+    if (!/^\d{6}$/.test(cleanCode)) {
+      setError('Please enter the 6-digit verification code.')
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      const response = await postConvexApi<VerifyOtpResponse>(
+        '/api/waitlist/verify-otp',
+        {
+          email: email.trim(),
+          code: cleanCode,
+        },
+      )
+
+      setIsSubmitting(false)
+      setResultStatus(response.status)
       startLetterAnimation()
     } catch (err) {
       setIsSubmitting(false)
-      const message =
-        err instanceof Error ? err.message : 'Something went wrong. Please try again.'
-      setError(message.replace(/^Uncaught ConvexError:\s*/i, ''))
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Verification failed. Please check the code and try again.',
+      )
     }
+  }
+
+  const handleOtpSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    await submitOtpVerification(otp)
   }
 
   return (
@@ -151,12 +243,12 @@ export function WaitlistModal({ isOpen, onClose }: WaitlistModalProps) {
         </button>
 
         {phase === 'form' ? (
-          <form className="waitlist-form" onSubmit={handleSubmit} noValidate>
+          <form className="waitlist-form" onSubmit={handleFormSubmit} noValidate>
             <div className="letter-header">
               <span className="letter-kicker">To: My Alter</span>
               <h2 id="waitlist-title">Join the waitlist</h2>
               <p className="letter-sub">
-                We’re still building. Leave your details and we’ll send an invite when your spot opens.
+                We’re still building. Leave your details and we’ll verify your email with a 6-digit code.
               </p>
             </div>
 
@@ -218,9 +310,76 @@ export function WaitlistModal({ isOpen, onClose }: WaitlistModalProps) {
               className="waitlist-submit"
               disabled={isSubmitting}
             >
-              {isSubmitting ? 'Sealing letter…' : 'Send letter'}
+              {isSubmitting ? 'Sending code…' : 'Continue'}
               <span aria-hidden="true">›</span>
             </button>
+          </form>
+        ) : phase === 'otp' ? (
+          <form className="waitlist-form" onSubmit={handleOtpSubmit} noValidate>
+            <div className="letter-header">
+              <span className="letter-kicker">Verify your email</span>
+              <h2 id="waitlist-title">Enter 6-digit code</h2>
+              <p className="letter-sub">
+                We sent a verification code to <strong>{email.trim()}</strong>.
+              </p>
+            </div>
+
+            <div className="otp-field-wrap">
+              <OtpInput
+                value={otp}
+                onChange={(val) => {
+                  setOtp(val)
+                  if (error) setError(null)
+                }}
+                onComplete={(completed) => {
+                  void submitOtpVerification(completed)
+                }}
+                disabled={isSubmitting}
+              />
+            </div>
+
+            {error && (
+              <p className="waitlist-error" role="alert">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="waitlist-submit"
+              disabled={isSubmitting || otp.length < 6}
+            >
+              {isSubmitting ? 'Verifying…' : 'Send letter'}
+              <span aria-hidden="true">›</span>
+            </button>
+
+            <div className="otp-actions-row">
+              <button
+                type="button"
+                className="text-action-btn"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setPhase('form')
+                  setError(null)
+                  setOtp('')
+                }}
+              >
+                Edit details
+              </button>
+
+              <button
+                type="button"
+                className="text-action-btn"
+                disabled={isSubmitting || resendCooldown > 0}
+                onClick={() => {
+                  void requestOtpCode()
+                }}
+              >
+                {resendCooldown > 0
+                  ? `Resend in ${resendCooldown}s`
+                  : 'Resend code'}
+              </button>
+            </div>
           </form>
         ) : phase === 'delivered' ? (
           <div className="waitlist-delivered">

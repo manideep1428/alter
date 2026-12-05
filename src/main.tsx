@@ -6,11 +6,21 @@ import '@fontsource/opendyslexic/700.css'
 import './styles.css'
 import { PrivacyPolicyPage, TermsOfServicePage } from './pages/LegalPages'
 import { WaitlistModal } from './components/WaitlistModal'
+import {
+  InviteShareModal,
+  LoginProgressModal,
+} from './components/HeaderModals'
+import { getConvexSiteUrl, postConvexApi } from './lib/convexHttp'
 
 type Route = 'home' | 'privacy' | 'terms'
 type Theme = 'dark' | 'light'
 
 const THEME_STORAGE_KEY = 'myalter-theme'
+const REF_STORAGE_KEY = 'myalter-ref'
+const TRACKED_QUERY_KEY = 'myalter-tracked-query'
+
+const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined
+const convexClient = convexUrl ? new ConvexReactClient(convexUrl) : null
 
 function getInitialTheme(): Theme {
   try {
@@ -22,8 +32,20 @@ function getInitialTheme(): Theme {
   }
 }
 
-const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined
-const convexClient = convexUrl ? new ConvexReactClient(convexUrl) : null
+function getInitialReferralToken(): string | null {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const fromUrl = params.get('ref') || params.get('invite')
+    if (fromUrl && fromUrl.trim()) {
+      const cleaned = fromUrl.trim().slice(0, 64)
+      window.sessionStorage.setItem(REF_STORAGE_KEY, cleaned)
+      return cleaned
+    }
+    return window.sessionStorage.getItem(REF_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
 
 function resolveRoute(): Route {
   const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase()
@@ -44,20 +66,15 @@ const ROUTE_TITLES: Record<Route, string> = {
 function App() {
   const [route, setRoute] = useState<Route>(resolveRoute)
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
-  const [isWaitlistOpen, setIsWaitlistOpen] = useState(false)
+  const [referralToken] = useState<string | null>(getInitialReferralToken)
 
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme)
-    const metaTheme = document.querySelector('meta[name="theme-color"]')
-    if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#171615' : '#eee9e3')
-    }
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme)
-    } catch {
-      // ignore storage errors
-    }
-  }, [theme])
+  const [isWaitlistOpen, setIsWaitlistOpen] = useState(false)
+  const [isLoginOpen, setIsLoginOpen] = useState(false)
+
+  const [isShareOpen, setIsShareOpen] = useState(false)
+  const [isShareLoading, setIsShareLoading] = useState(false)
+  const [shareUrl, setShareUrl] = useState<string | null>(null)
+  const [shareError, setShareError] = useState<string | null>(null)
 
   useEffect(() => {
     const syncRoute = () => setRoute(resolveRoute())
@@ -73,6 +90,48 @@ function App() {
     document.title = ROUTE_TITLES[route]
   }, [route])
 
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme)
+    const metaTheme = document.querySelector('meta[name="theme-color"]')
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#171615' : '#eee9e3')
+    }
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme)
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme])
+
+  useEffect(() => {
+    const queryString = window.location.search
+    if (!queryString || !getConvexSiteUrl()) return
+
+    try {
+      if (window.sessionStorage.getItem(TRACKED_QUERY_KEY) === queryString) {
+        return
+      }
+      window.sessionStorage.setItem(TRACKED_QUERY_KEY, queryString)
+    } catch {
+      // ignore storage errors
+    }
+
+    const params = new URLSearchParams(queryString)
+    const token =
+      params.get('ref') ||
+      params.get('invite') ||
+      params.get('utm_source') ||
+      ''
+
+    void postConvexApi('/api/share/track', {
+      token,
+      queryString,
+      referrer: document.referrer || undefined,
+    }).catch(() => {
+      // non-blocking attribution tracking
+    })
+  }, [])
+
   const navigateTo = (next: Route, hashTarget: string) => (
     event: React.MouseEvent<HTMLAnchorElement>,
   ) => {
@@ -82,6 +141,29 @@ function App() {
     }
     setRoute(next)
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handleOpenShare = async () => {
+    setIsShareOpen(true)
+    if (shareUrl) return
+
+    setShareError(null)
+    setIsShareLoading(true)
+    try {
+      const data = await postConvexApi<{ token: string; shareUrl: string }>(
+        '/api/share/create',
+        {},
+      )
+      setShareUrl(data.shareUrl)
+    } catch (err) {
+      setShareError(
+        err instanceof Error
+          ? err.message
+          : 'Could not generate a share link right now.',
+      )
+    } finally {
+      setIsShareLoading(false)
+    }
   }
 
   return (
@@ -98,8 +180,22 @@ function App() {
             <span className="brand-name">my alter</span>
           </a>
           <nav className="header-links" aria-label="Main navigation">
-            <a href="mailto:hello@myalter.dev?subject=Log%20in">Log in</a>
-            <a href="mailto:hello@myalter.dev?subject=Invite%20a%20friend">Invite a friend</a>
+            <button
+              type="button"
+              className="header-link-btn"
+              onClick={() => setIsLoginOpen(true)}
+            >
+              Log in
+            </button>
+            <button
+              type="button"
+              className="header-link-btn"
+              onClick={() => {
+                void handleOpenShare()
+              }}
+            >
+              Invite a friend
+            </button>
           </nav>
         </header>
       )}
@@ -177,31 +273,25 @@ function App() {
         </button>
       </footer>
 
-      {convexClient ? (
-        <WaitlistModal
-          isOpen={isWaitlistOpen}
-          onClose={() => setIsWaitlistOpen(false)}
-        />
-      ) : (
-        isWaitlistOpen && (
-          <div
-            className="waitlist-backdrop"
-            role="dialog"
-            aria-modal="true"
-            onClick={() => setIsWaitlistOpen(false)}
-          >
-            <div className="waitlist-card">
-              <p className="waitlist-error">
-                Waitlist service is not configured yet. Please email{' '}
-                <a href="mailto:hello@myalter.dev?subject=Join%20the%20waitlist">
-                  hello@myalter.dev
-                </a>
-                .
-              </p>
-            </div>
-          </div>
-        )
-      )}
+      <WaitlistModal
+        isOpen={isWaitlistOpen}
+        referralToken={referralToken}
+        onClose={() => setIsWaitlistOpen(false)}
+      />
+
+      <LoginProgressModal
+        isOpen={isLoginOpen}
+        onClose={() => setIsLoginOpen(false)}
+        onJoinWaitlist={() => setIsWaitlistOpen(true)}
+      />
+
+      <InviteShareModal
+        isOpen={isShareOpen}
+        isLoading={isShareLoading}
+        shareUrl={shareUrl}
+        error={shareError}
+        onClose={() => setIsShareOpen(false)}
+      />
     </div>
   )
 }

@@ -8,6 +8,10 @@
  * @module
  */
 
+import type * as email from "../email.js";
+import type * as http from "../http.js";
+import type * as rateLimits from "../rateLimits.js";
+import type * as shares from "../shares.js";
 import type * as waitlist from "../waitlist.js";
 
 import type {
@@ -17,6 +21,10 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  email: typeof email;
+  http: typeof http;
+  rateLimits: typeof rateLimits;
+  shares: typeof shares;
   waitlist: typeof waitlist;
 }>;
 
@@ -46,4 +54,6 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
+};

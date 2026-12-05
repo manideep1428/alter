@@ -149,6 +149,27 @@ button:focus-visible {
   color: var(--muted);
 }
 
+.header-link-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.header-link-btn:hover {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+
 .main-content {
   flex: 1;
   display: flex;
@@ -387,6 +408,187 @@ button:focus-visible {
 .waitlist-submit:disabled {
   opacity: 0.6;
   cursor: wait;
+}
+
+/* shadcn-style InputOTP */
+.otp-field-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 6px;
+}
+
+.otp-root {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.otp-groups {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.otp-group {
+  display: flex;
+  align-items: center;
+}
+
+.otp-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 46px;
+  border-top: 1.6px solid var(--ink);
+  border-bottom: 1.6px solid var(--ink);
+  border-right: 1.6px solid var(--ink);
+  background: var(--surface-alt);
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 18px;
+  font-weight: 700;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.otp-slot:first-child {
+  border-left: 1.6px solid var(--ink);
+  border-top-left-radius: 5px;
+  border-bottom-left-radius: 5px;
+}
+
+.otp-slot:last-child {
+  border-top-right-radius: 5px;
+  border-bottom-right-radius: 5px;
+}
+
+.otp-slot--filled {
+  background: var(--surface);
+}
+
+.otp-slot--active {
+  z-index: 2;
+  background: var(--surface);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.otp-caret {
+  position: absolute;
+  width: 1.8px;
+  height: 20px;
+  background: var(--accent);
+  animation: otpCaretBlink 1s step-end infinite;
+}
+
+.otp-separator {
+  font-size: 15px;
+  color: var(--muted);
+  user-select: none;
+}
+
+.otp-actions-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.text-action-btn {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.text-action-btn:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.text-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+@keyframes otpCaretBlink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+
+/* Header mini-modals (Log in & Invite a friend) */
+.mini-modal-card {
+  width: min(100%, 390px);
+}
+
+.mini-modal-title {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+
+.mini-modal-copy {
+  margin: 0 0 16px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--muted);
+  letter-spacing: -0.02em;
+}
+
+.mini-modal-loading {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--tone-accent);
+}
+
+.share-url-row {
+  margin-bottom: 14px;
+}
+
+.share-url-row input {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1.6px solid var(--ink);
+  border-radius: 4px;
+  background: var(--surface-alt);
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.mini-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.secondary-btn {
+  margin-top: 4px;
+  padding: 10px 14px;
+  border: 1.6px solid var(--ink);
+  border-radius: 4px;
+  background: var(--surface-alt);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.secondary-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 /* Mail Animation Stage */
@@ -927,6 +1129,16 @@ button:focus-visible {
 @media (max-width: 440px) {
   .waitlist-card {
     padding: 20px 18px 18px;
+  }
+
+  .otp-groups {
+    gap: 6px;
+  }
+
+  .otp-slot {
+    width: 34px;
+    height: 40px;
+    font-size: 16px;
   }
 
   .stage-scene {
