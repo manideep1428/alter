@@ -1,4 +1,5 @@
 import React from 'react'
+import { BrandLogo } from '../components/BrandLogo'
 
 type LegalSection = {
   heading: string
@@ -21,6 +22,10 @@ function LegalDocument({
 }: LegalDocumentProps) {
   return (
     <article className="legal-page" aria-labelledby="legal-title">
+      <div className="legal-brand" aria-hidden="true">
+        <BrandLogo size={20} />
+        <span>my alter</span>
+      </div>
       <h1 id="legal-title">{title}</h1>
       <p className="legal-meta">Last updated: {updated} · myalter.dev</p>
       <p className="legal-intro">{intro}</p>

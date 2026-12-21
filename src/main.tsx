@@ -10,6 +10,7 @@ import {
   InviteShareModal,
   LoginProgressModal,
 } from './components/HeaderModals'
+import { BrandLogo } from './components/BrandLogo'
 import { getConvexSiteUrl, postConvexApi } from './lib/convexHttp'
 
 type Route = 'home' | 'privacy' | 'terms'
@@ -183,7 +184,7 @@ function App() {
             aria-label="My Alter home"
             onClick={navigateTo('home', '#/')}
           >
-            {/* Twemoji artwork is licensed CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ */}
+            <BrandLogo className="brand-logo" size={24} />
             <span className="brand-name">my alter</span>
           </a>
           <nav className="header-links" aria-label="Main navigation">

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { COUNTRIES } from '../data/countries'
 import { postConvexApi } from '../lib/convexHttp'
 import { OtpInput } from './OtpInput'
+import { BrandLogo } from './BrandLogo'
 
 type AnimationPhase =
   | 'form'
@@ -317,7 +318,10 @@ export function WaitlistModal({
         {phase === 'form' ? (
           <form className="waitlist-form" onSubmit={handleFormSubmit} noValidate>
             <div className="letter-header">
-              <span className="letter-kicker">To: My Alter</span>
+              <span className="letter-kicker kicker-brand">
+                <BrandLogo size={14} />
+                <span>To: My Alter</span>
+              </span>
               <h2 id="waitlist-title">Join the waitlist</h2>
               <p className="letter-sub">
                 We’re still building. Leave your details and we’ll verify your email with a 6-digit code.
@@ -408,7 +412,10 @@ export function WaitlistModal({
         ) : phase === 'otp' ? (
           <form className="waitlist-form" onSubmit={handleOtpSubmit} noValidate>
             <div className="letter-header">
-              <span className="letter-kicker">Verify your email</span>
+              <span className="letter-kicker kicker-brand">
+                <BrandLogo size={14} />
+                <span>Verify your email</span>
+              </span>
               <h2 id="waitlist-title">Enter 6-digit code</h2>
               <p className="letter-sub">
                 We sent a verification code to <strong>{email.trim()}</strong>.
@@ -574,7 +581,9 @@ export function WaitlistModal({
                   </svg>
                 </div>
 
-                <div className="wax-seal">m</div>
+                <div className="wax-seal">
+                  <BrandLogo size={13} />
+                </div>
               </div>
 
               <div className="mailbox-rig">

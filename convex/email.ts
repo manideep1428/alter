@@ -43,8 +43,9 @@ export function buildWaitlistOtpEmail(params: { name: string; code: string }): {
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:460px;margin:0 auto;background-color:#22201e;border:1.5px solid #36332f;border-radius:6px;">
       <tr>
         <td style="padding:28px 26px 24px;">
-          <a href="https://myalter.dev" style="display:inline-block;margin-bottom:18px;font-size:11px;color:#9e958b;letter-spacing:-0.04em;text-decoration:none;">
-            my alter
+          <a href="https://myalter.dev" style="display:inline-flex;align-items:center;gap:7px;margin-bottom:18px;font-size:11px;color:#9e958b;letter-spacing:-0.04em;text-decoration:none;">
+            <img src="https://myalter.dev/icon.png" width="18" height="18" alt="" style="display:block;border-radius:4px;" />
+            <span>my alter</span>
           </a>
           <h1 style="margin:0 0 12px;font-size:17px;line-height:1.35;font-weight:700;letter-spacing:-0.04em;color:#f1ece4;">
             Confirm your email

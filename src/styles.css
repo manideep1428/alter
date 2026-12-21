@@ -115,15 +115,22 @@ button:focus-visible {
 .site-header {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   padding-bottom: 12px;
 }
 
 .brand {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   text-decoration: none;
+  color: var(--ink);
+}
+
+.brand-logo {
+  display: block;
+  flex-shrink: 0;
+  color: var(--ink);
 }
 
 .brand-icon-home {
@@ -136,7 +143,7 @@ button:focus-visible {
 
 .brand-name {
   margin-top: 0;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: -0.04em;
   color: var(--tone-accent);
 }
@@ -297,6 +304,17 @@ button:focus-visible {
   font-size: 10px;
   color: var(--tone-accent);
   letter-spacing: -0.02em;
+}
+
+.kicker-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kicker-brand svg {
+  color: var(--ink);
+  flex-shrink: 0;
 }
 
 .letter-header h2 {
@@ -874,6 +892,20 @@ button:focus-visible {
   padding-top: 8px;
   text-align: left;
   letter-spacing: -0.03em;
+}
+
+.legal-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 14px;
+  font-size: 10.5px;
+  color: var(--tone-accent);
+}
+
+.legal-brand svg {
+  color: var(--ink);
+  flex-shrink: 0;
 }
 
 .legal-page h1 {

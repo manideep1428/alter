@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { BrandLogo } from './BrandLogo'
 
 interface LoginProgressModalProps {
   isOpen: boolean
@@ -41,7 +42,10 @@ export function LoginProgressModal({
         >
           ×
         </button>
-        <span className="letter-kicker">my alter · early access</span>
+        <span className="letter-kicker kicker-brand">
+          <BrandLogo size={14} />
+          <span>my alter · early access</span>
+        </span>
         <h2 id="login-progress-title" className="mini-modal-title">
           Log in is still in progress
         </h2>
@@ -147,7 +151,10 @@ export function InviteShareModal({
         >
           ×
         </button>
-        <span className="letter-kicker">invite a friend</span>
+        <span className="letter-kicker kicker-brand">
+          <BrandLogo size={14} />
+          <span>invite a friend</span>
+        </span>
         <h2 id="invite-share-title" className="mini-modal-title">
           Share your My Alter link
         </h2>
