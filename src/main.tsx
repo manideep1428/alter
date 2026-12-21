@@ -216,20 +216,24 @@ function App() {
         ) : (
           <section className="intro" aria-label="About My Alter">
             <p className="highlight lead">
-              <span className="tone-accent">My Alter</span> is a personal AI co-worker that keeps track of what you’re working on and handles side tasks <span className="tone-mint">in the background</span> while you stay focused on your main work.
+              Your personal AI coworker.<br />
+              You focus. <span className="tone-accent">MyAlter</span> handles the rest.
             </p>
             <p className="highlight">
-              There’s no clunky dashboard or extra tabs to manage—just <span className="tone-sky">talk, text, or call</span> from anywhere, and it quietly works across your computer, phone, and connected apps without getting in your way.
+              <span className="tone-sky">Talk or type</span> from anywhere on your desktop. MyAlter works quietly <span className="tone-mint">in the background</span> across your computer, connected apps, and the cloud.
             </p>
             <p className="highlight">
-              It can capture meeting notes, transcribe your voice, run background workflows in <span className="tone-amber">Chrome or Blender</span>, finish cloud tasks via APIs, turn your screen into <span className="tone-sky">3D visual explanations</span>, or handle daily errands like booking travel.
+              From checking emails and managing your schedule to organizing files, creating reminders, and <span className="tone-amber">running multiple tasks at once</span>, MyAlter helps you get things done without breaking your flow.
+            </p>
+            <p className="highlight">
+              No extra tabs. No complicated dashboard. Just ask.
             </p>
             <button
               type="button"
               className="primary-link"
               onClick={() => setIsWaitlistOpen(true)}
             >
-              Join the waitlist <span aria-hidden="true">›</span>
+              Join the waitlist <span aria-hidden="true">→</span>
             </button>
           </section>
         )}
