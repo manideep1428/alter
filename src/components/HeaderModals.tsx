@@ -1,74 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { BrandLogo } from './BrandLogo'
 
-interface LoginProgressModalProps {
-  isOpen: boolean
-  onClose: () => void
-  onJoinWaitlist: () => void
-}
-
-export function LoginProgressModal({
-  isOpen,
-  onClose,
-  onJoinWaitlist,
-}: LoginProgressModalProps) {
-  useEffect(() => {
-    if (!isOpen) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [isOpen, onClose])
-
-  if (!isOpen) return null
-
-  return (
-    <div
-      className="waitlist-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="login-progress-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <div className="waitlist-card mini-modal-card">
-        <button
-          type="button"
-          className="waitlist-close"
-          onClick={onClose}
-          aria-label="Close dialog"
-        >
-          ×
-        </button>
-        <span className="letter-kicker kicker-brand">
-          <BrandLogo size={14} />
-          <span>my alter · early access</span>
-        </span>
-        <h2 id="login-progress-title" className="mini-modal-title">
-          Log in is still in progress
-        </h2>
-        <p className="mini-modal-copy">
-          We’re still building accounts and desktop sign-in. Join the waitlist and we’ll email your invite as soon as your spot is ready.
-        </p>
-        <div className="mini-modal-actions">
-          <button
-            type="button"
-            className="waitlist-submit"
-            onClick={() => {
-              onClose()
-              onJoinWaitlist()
-            }}
-          >
-            Join the waitlist <span aria-hidden="true">›</span>
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 interface InviteShareModalProps {
   isOpen: boolean
   isLoading: boolean
@@ -153,13 +85,13 @@ export function InviteShareModal({
         </button>
         <span className="letter-kicker kicker-brand">
           <BrandLogo size={14} />
-          <span>invite a friend</span>
+          <span>public waitlist</span>
         </span>
         <h2 id="invite-share-title" className="mini-modal-title">
-          Share your My Alter link
+          Share the waitlist
         </h2>
         <p className="mini-modal-copy">
-          Send this link to a friend. Visits and sign-ups from your link are tracked with your referral token.
+          This link lets anyone join the public waitlist. It grants no account access. Visits and sign-ups are tracked with your referral token.
         </p>
 
         {isLoading ? (

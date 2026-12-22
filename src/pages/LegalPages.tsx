@@ -22,10 +22,10 @@ function LegalDocument({
 }: LegalDocumentProps) {
   return (
     <article className="legal-page" aria-labelledby="legal-title">
-      <div className="legal-brand" aria-hidden="true">
+      <a className="legal-brand" href="/" aria-label="MyAlter home">
         <BrandLogo size={20} />
         <span>my alter</span>
-      </div>
+      </a>
       <h1 id="legal-title">{title}</h1>
       <p className="legal-meta">Last updated: {updated} · myalter.dev</p>
       <p className="legal-intro">{intro}</p>
@@ -51,46 +51,45 @@ function LegalDocument({
 
 const PRIVACY_SECTIONS: LegalSection[] = [
   {
-    heading: '1. Information we collect',
+    heading: '1. The website and waitlist',
     paragraphs: [
-      'When you visit myalter.dev, join the waitlist, or contact us, we only collect what we need to respond and provide early access.',
+      'When you join the waitlist, we use your name, email address, country and verification details to confirm your address and manage invitations. Resend delivers verification emails. We store waitlist records and referral activity in Cloudflare D1. These records may include your IP address, browser details, referring page and referral parameters. The website stores your theme, referral preferences and a flag to check for an existing session in your browser.',
+      'A waitlist referral does not give access to an account. A private invitation links you to a MyAlter account. We use a secure browser cookie for sign-in and the desktop uses encrypted local storage for its own session.',
+      'When a member invites a friend, we use the email address to deliver a private link through Resend. We store a hash of the address and link token, the inviting account, the invitation dates and, on acceptance, the new account ID. This lets us prevent reuse and count successful invitations.',
+      'We use support requests and diagnostic details such as crash reports to troubleshoot problems and improve reliability. We do not sell your personal information.',
+    ],
+  },
+  {
+    heading: '2. What happens on your computer',
+    paragraphs: [
+      'MyAlter can keep chat history, notes, drawings, to-do lists, Focus rules, dictation history and app settings on this device. Other people using the same computer profile may see this information. Signing out leaves local files and history in place.',
+      'Microphone access enables dictation and voice tasks. Installed dictation models can transcribe locally. Voice mode and requests that need cloud transcription send audio for processing. Screen and computer features can use screenshots, app context, keyboard shortcuts and mouse actions. Focus uses selected app paths or website addresses to enforce the blocks you set.',
+    ],
+  },
+  {
+    heading: '3. Cloud tasks and service providers',
+    paragraphs: [
+      'Depending on your request, MyAlter may transmit prompts, relevant conversation history, transcripts, audio, screenshots, selected files, connected app results and task instructions to the services below. Review what is visible on screen and avoid sharing unrelated private information.',
     ],
     items: [
-      'Contact details you share directly, such as your email address when joining the waitlist, inviting a friend, or writing to support@myalter.dev.',
-      'Task and app context you choose to provide when using My Alter, such as prompts, voice dictation, notes, screen context for 3D explanations, and permissions for connected apps or APIs.',
-      'Basic diagnostic and reliability logs (such as crash reports and performance metrics) to keep background and cloud tasks working smoothly.',
+      'Vercel hosts the website and forwards account requests. Cloudflare hosts the MyAlter service and stores account identifiers, session records, task state and results, and connected app identifiers and status.',
+      'OpenAI processes requests for features such as chat, transcription, live voice and computer assistance. If you choose a separate model provider or plugin, data used by that feature may go to that service under its own terms.',
+      'E2B provides temporary cloud computers for tasks that need them. Files and instructions needed for a task may be copied there. A workspace can run for up to 24 hours.',
+      'Composio manages authorization credentials for connected apps. When you request a task, the connected service can receive your instructions and return data. Review proposed changes before approving them. Connections belong to your account and are available on your signed-in devices.',
     ],
   },
   {
-    heading: '2. How we use your information',
+    heading: '4. Retention and your choices',
     paragraphs: [
-      'We use your information strictly to run My Alter and carry out the workflows you ask for—never to sell your personal data.',
-    ],
-    items: [
-      'Execute background tasks on your device and authorized workflows across your connected cloud apps.',
-      'Manage waitlist invites, early-access testing, and customer support.',
-      'Improve reliability, speed, and safety while My Alter is under active development.',
+      'Email invitations from friends expire after three days. Private sign-in codes issued by MyAlter expire after seven days. Both work once. Browser sessions last up to 30 days and desktop sessions up to 90 days. Session expiry ends access. It does not delete task results or revoke a connected app.',
+      'We retain waitlist records to manage access and task results so you can return to your work. Removing a local chat does not necessarily remove a stored cloud result. Connected services and model providers may also keep records according to their own policies.',
+      'You can sign out, revoke device permissions, disconnect an app from Connections or revoke access directly with the provider. Disconnecting prevents future access through that connection. It cannot undo actions you already approved.',
     ],
   },
   {
-    heading: '3. Local & cloud processing',
+    heading: '5. Contact and deletion requests',
     paragraphs: [
-      'My Alter is designed to run tasks on your computer alongside your main work whenever possible. When a task requires cloud processing or connecting to an external app API, data is transmitted only as needed to complete the action you initiated.',
-    ],
-  },
-  {
-    heading: '4. Data retention & your choices',
-    paragraphs: [
-      'We keep personal information only for as long as necessary to provide the service or manage the waitlist. You can disconnect third-party integrations, revoke permissions, or ask us to delete your email and account data at any time.',
-    ],
-  },
-  {
-    heading: '5. Contact us',
-    paragraphs: [
-      <>
-        For privacy questions or data deletion requests, email{' '}
-        <a href="mailto:support@myalter.dev">support@myalter.dev</a>.
-      </>,
+      <>To ask about your data, correct it, leave the waitlist or request deletion of your account and cloud records, contact <a href="mailto:support@myalter.dev">support@myalter.dev</a>. We may need to verify your identity. Please do not send invitation codes or access credentials.</>,
     ],
   },
 ]
@@ -146,8 +145,8 @@ export function PrivacyPolicyPage() {
   return (
     <LegalDocument
       title="Privacy Policy"
-      updated="December 2, 2026"
-      intro="This Privacy Policy explains how My Alter (myalter.dev) collects, uses, and protects information when you visit our website, join our waitlist, or use our assistant."
+      updated="December 22, 2026"
+      intro="This policy covers the MyAlter website, the waitlist and the MyAlter desktop app for Windows and macOS."
       sections={PRIVACY_SECTIONS}
     />
   )

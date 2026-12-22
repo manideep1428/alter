@@ -1,18 +1,5 @@
-const siteUrlFromEnv = import.meta.env.VITE_CONVEX_SITE_URL as string | undefined
-const cloudUrlFromEnv = import.meta.env.VITE_CONVEX_URL as string | undefined
-
-export function getConvexSiteUrl(): string | null {
-  if (siteUrlFromEnv && siteUrlFromEnv.trim()) {
-    return siteUrlFromEnv.trim().replace(/\/+$/, '')
-  }
-  if (cloudUrlFromEnv && cloudUrlFromEnv.includes('.convex.cloud')) {
-    return cloudUrlFromEnv
-      .trim()
-      .replace('.convex.cloud', '.convex.site')
-      .replace(/\/+$/, '')
-  }
-  return null
-}
+// Public forms go directly to the Worker so rate limits see the visitor's IP.
+const baseUrl = import.meta.env.DEV ? '' : 'https://myalter-backend.myalter-cloud.workers.dev'
 
 // Client-side burst guard: caps rapid UI calls to <= 10 requests per second
 const recentTimestamps: number[] = []
@@ -29,21 +16,19 @@ function checkClientBurstLimit(): boolean {
   return true
 }
 
-export async function postConvexApi<TResponse>(
+export async function postWebsiteApi<TResponse>(
   path: string,
   payload: Record<string, unknown>,
 ): Promise<TResponse> {
-  const baseUrl = getConvexSiteUrl()
-  if (!baseUrl) {
-    throw new Error('Waitlist service URL is not configured.')
-  }
-
   if (!checkClientBurstLimit()) {
     throw new Error('Too many clicks too quickly. Please wait a second.')
   }
 
   const response = await fetch(`${baseUrl}${path}`, {
     method: 'POST',
+    credentials: 'omit',
+    redirect: 'error',
+    signal: AbortSignal.timeout(20000),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
@@ -53,7 +38,7 @@ export async function postConvexApi<TResponse>(
     unknown
   >
 
-  if (!response.ok) {
+  if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) {
     const message =
       typeof data.error === 'string'
         ? data.error

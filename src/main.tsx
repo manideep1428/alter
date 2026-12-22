@@ -1,27 +1,22 @@
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ConvexProvider, ConvexReactClient } from 'convex/react'
 import '@fontsource/opendyslexic/400.css'
 import '@fontsource/opendyslexic/700.css'
 import './styles.css'
 import { PrivacyPolicyPage, TermsOfServicePage } from './pages/LegalPages'
 import { WaitlistModal } from './components/WaitlistModal'
-import {
-  InviteShareModal,
-  LoginProgressModal,
-} from './components/HeaderModals'
+import { InviteShareModal } from './components/HeaderModals'
+import { AccountDialog, desktopRequest } from './components/AccountDialog'
 import { BrandLogo } from './components/BrandLogo'
-import { getConvexSiteUrl, postConvexApi } from './lib/convexHttp'
+import { postWebsiteApi } from './lib/websiteApi'
 
 type Route = 'home' | 'privacy' | 'terms'
 type Theme = 'dark' | 'light'
 
 const THEME_STORAGE_KEY = 'myalter-theme'
+const SIGNED_IN_HINT = 'myalter-check-session'
 const REF_STORAGE_KEY = 'myalter-ref'
 const TRACKED_QUERY_KEY = 'myalter-tracked-query'
-
-const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined
-const convexClient = convexUrl ? new ConvexReactClient(convexUrl) : null
 
 function getInitialTheme(): Theme {
   try {
@@ -34,6 +29,7 @@ function getInitialTheme(): Theme {
 }
 
 function getInitialReferralToken(): string | null {
+  if (location.pathname === '/desktop' || location.pathname === '/invite') return null
   try {
     const params = new URLSearchParams(window.location.search)
     const fromUrl = params.get('ref') || params.get('invite')
@@ -51,7 +47,7 @@ function getInitialReferralToken(): string | null {
 function resolveRoute(): Route {
   const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase()
   const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase()
-  const target = hash || path
+  const target = path || hash
 
   if (target === 'privacy' || target === 'privacy-policy') return 'privacy'
   if (target === 'terms' || target === 'terms-of-service') return 'terms'
@@ -70,7 +66,40 @@ function App() {
   const [referralToken] = useState<string | null>(getInitialReferralToken)
 
   const [isWaitlistOpen, setIsWaitlistOpen] = useState(false)
-  const [isLoginOpen, setIsLoginOpen] = useState(false)
+  const [isLoginOpen, setIsLoginOpen] = useState(['/desktop', '/invite'].includes(location.pathname))
+  const [codeEntry, setCodeEntry] = useState(false)
+  const [signedIn, setSignedIn] = useState(false)
+  const accountChanged = React.useCallback((active: boolean) => {
+    setSignedIn(active)
+    try {
+      if (active) localStorage.setItem(SIGNED_IN_HINT, '1')
+      else localStorage.removeItem(SIGNED_IN_HINT)
+    } catch {
+      // Account access still works if browser storage is disabled.
+    }
+  }, [])
+
+  // Only returning members need a session check on the public homepage.
+  useEffect(() => {
+    if (route !== 'home' || isLoginOpen || signedIn) return
+    try {
+      if (!localStorage.getItem(SIGNED_IN_HINT)) return
+    } catch {
+      return
+    }
+    const controller = new AbortController()
+    void fetch('/account-api/session', {
+      headers: { 'X-MyAlter': 'web' },
+      credentials: 'same-origin',
+      redirect: 'error',
+      cache: 'no-store',
+      signal: controller.signal,
+    }).then(async response => {
+      const active = response.ok && !!(await response.json()).account
+      if (!controller.signal.aborted && (active || response.status === 401)) accountChanged(active)
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [route, isLoginOpen, signedIn, accountChanged])
 
   const [isShareOpen, setIsShareOpen] = useState(false)
   const [isShareLoading, setIsShareLoading] = useState(false)
@@ -106,7 +135,7 @@ function App() {
 
   useEffect(() => {
     const queryString = window.location.search
-    if (!queryString || !getConvexSiteUrl()) return
+    if (['/desktop', '/invite'].includes(location.pathname) || !queryString) return
 
     try {
       if (window.sessionStorage.getItem(TRACKED_QUERY_KEY) === queryString) {
@@ -123,7 +152,7 @@ function App() {
       params.get('utm_source') ||
       ''
 
-    void postConvexApi('/api/share/track', {
+    void postWebsiteApi('/api/share/track', {
       token,
       queryString,
       referrer: document.referrer || undefined,
@@ -140,25 +169,21 @@ function App() {
       })
   }, [])
 
-  const navigateTo = (next: Route, hashTarget: string) => (
-    event: React.MouseEvent<HTMLAnchorElement>,
-  ) => {
-    event.preventDefault()
-    if (window.location.hash !== hashTarget) {
-      window.location.hash = hashTarget
-    }
-    setRoute(next)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+  const closeAccount = () => {
+    if (['/desktop', '/invite'].includes(location.pathname)) history.replaceState(null, '', '/')
+    setIsLoginOpen(false)
+    setCodeEntry(false)
   }
 
   const handleOpenShare = async () => {
+    closeAccount()
     setIsShareOpen(true)
     if (shareUrl) return
 
     setShareError(null)
     setIsShareLoading(true)
     try {
-      const data = await postConvexApi<{ token: string; shareUrl: string }>(
+      const data = await postWebsiteApi<{ token: string; shareUrl: string }>(
         '/api/share/create',
         {},
       )
@@ -180,12 +205,11 @@ function App() {
         <header className="site-header">
           <a
             className="brand"
-            href="#/"
-            aria-label="My Alter home"
-            onClick={navigateTo('home', '#/')}
+            href="/"
+            aria-label="MyAlter home"
           >
             <BrandLogo className="brand-logo" size={24} />
-            <span className="brand-name">my alter</span>
+            <span className="brand-name">MyAlter</span>
           </a>
           <nav className="header-links" aria-label="Main navigation">
             <button
@@ -193,16 +217,7 @@ function App() {
               className="header-link-btn"
               onClick={() => setIsLoginOpen(true)}
             >
-              Log in
-            </button>
-            <button
-              type="button"
-              className="header-link-btn"
-              onClick={() => {
-                void handleOpenShare()
-              }}
-            >
-              Invite a friend
+              {signedIn ? 'Connections' : 'Log in'}
             </button>
           </nav>
         </header>
@@ -217,7 +232,7 @@ function App() {
           <section className="intro" aria-label="About My Alter">
             <p className="highlight lead">
               Your personal AI coworker.<br />
-              You focus. <span className="tone-accent">MyAlter</span> handles the rest.
+              You focus. <span className="tone-accent">MyAlter</span> handles&nbsp;the&nbsp;rest.
             </p>
             <p className="highlight">
               <span className="tone-sky">Talk or type</span> from anywhere on your desktop. MyAlter works quietly <span className="tone-mint">in the background</span> across your computer, connected apps, and the cloud.
@@ -228,13 +243,27 @@ function App() {
             <p className="highlight">
               No extra tabs. No complicated dashboard. Just ask.
             </p>
-            <button
-              type="button"
-              className="primary-link"
-              onClick={() => setIsWaitlistOpen(true)}
-            >
-              Join the waitlist <span aria-hidden="true">→</span>
-            </button>
+            <div className="intro-actions">
+              <button
+                type="button"
+                className="primary-link"
+                onClick={() => setIsWaitlistOpen(true)}
+              >
+                Join the waitlist <span aria-hidden="true">→</span>
+              </button>
+              {!signedIn && (
+                <button
+                  type="button"
+                  className="code-link"
+                  onClick={() => {
+                    setCodeEntry(true)
+                    setIsLoginOpen(true)
+                  }}
+                >
+                  Have a code?
+                </button>
+              )}
+            </div>
           </section>
         )}
       </main>
@@ -246,17 +275,15 @@ function App() {
             <a className="highlight" href="mailto:hello@myalter.dev?subject=Blog">Blog</a>
             <a
               className="highlight"
-              href="#/privacy"
+              href="/privacy"
               aria-current={route === 'privacy' ? 'page' : undefined}
-              onClick={navigateTo('privacy', '#/privacy')}
             >
               Privacy policy
             </a>
             <a
               className="highlight"
-              href="#/terms"
+              href="/terms"
               aria-current={route === 'terms' ? 'page' : undefined}
-              onClick={navigateTo('terms', '#/terms')}
             >
               Terms of service
             </a>
@@ -291,11 +318,18 @@ function App() {
         onClose={() => setIsWaitlistOpen(false)}
       />
 
-      <LoginProgressModal
-        isOpen={isLoginOpen}
-        onClose={() => setIsLoginOpen(false)}
-        onJoinWaitlist={() => setIsWaitlistOpen(true)}
-      />
+      {isLoginOpen && <AccountDialog
+        desktop={location.pathname === '/desktop' ? desktopRequest : undefined}
+        accepting={location.pathname === '/invite'}
+        codeEntry={codeEntry}
+        onShareWaitlist={handleOpenShare}
+        onAccount={accountChanged}
+        onClose={closeAccount}
+        onJoinWaitlist={() => {
+          closeAccount()
+          setIsWaitlistOpen(true)
+        }}
+      />}
 
       <InviteShareModal
         isOpen={isShareOpen}
@@ -313,12 +347,6 @@ function App() {
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {convexClient ? (
-      <ConvexProvider client={convexClient}>
-        <App />
-      </ConvexProvider>
-    ) : (
-      <App />
-    )}
+    <App />
   </React.StrictMode>,
 )

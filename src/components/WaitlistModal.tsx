@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { COUNTRIES } from '../data/countries'
-import { postConvexApi } from '../lib/convexHttp'
+import { postWebsiteApi } from '../lib/websiteApi'
 import { OtpInput } from './OtpInput'
 import { BrandLogo } from './BrandLogo'
 
@@ -26,13 +26,10 @@ type CheckEmailResponse = {
 
 type RequestOtpResponse =
   | { status: 'otp_sent' }
-  | { status: 'already_joined'; id: string }
+  | { status: 'already_joined' }
 
 type VerifyOtpResponse = {
   status: 'joined' | 'already_joined'
-  id: string
-  name: string
-  country: string
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -90,7 +87,7 @@ export function WaitlistModal({
     setEmailStatus('checking')
 
     const timer = window.setTimeout(() => {
-      void postConvexApi<CheckEmailResponse>('/api/waitlist/check-email', {
+      void postWebsiteApi<CheckEmailResponse>('/api/waitlist/check-email', {
         email: trimmed,
       })
         .then((res) => {
@@ -208,7 +205,7 @@ export function WaitlistModal({
     }
 
     try {
-      const response = await postConvexApi<RequestOtpResponse>(
+      const response = await postWebsiteApi<RequestOtpResponse>(
         '/api/waitlist/request-otp',
         {
           name: trimmedName,
@@ -264,7 +261,7 @@ export function WaitlistModal({
     verifyingRef.current = true
     setIsSubmitting(true)
     try {
-      const response = await postConvexApi<VerifyOtpResponse>(
+      const response = await postWebsiteApi<VerifyOtpResponse>(
         '/api/waitlist/verify-otp',
         {
           email: email.trim(),
