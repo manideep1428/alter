@@ -9,11 +9,12 @@ type Props = {
   mode: 'send' | 'accept'
   busy: string
   receipt: string
+  launchOption?: React.ReactNode
   summary?: InviteSummary
   onSubmit: (email: string) => void
 }
 
-export function FriendForm({ mode, busy, receipt, summary, onSubmit }: Props) {
+export function FriendForm({ mode, busy, receipt, summary, onSubmit, launchOption }: Props) {
   const sending = mode === 'send'
   const available = summary ? Math.max(0, summary.capacity - summary.accepted - summary.pending) : 0
   const blocked = sending && !available
@@ -37,7 +38,7 @@ export function FriendForm({ mode, busy, receipt, summary, onSubmit }: Props) {
       )}
       <p className="mini-modal-copy">
         {!sending
-          ? 'Enter the email address that received this invitation to create your own MyAlter account. The link works once and expires after 3 days.'
+          ? 'Enter the invited email address, then verify it with Google or an email code on WorkOS. This invitation expires after 3 days.'
           : !summary
             ? busy
               ? 'Checking your invitations…'
@@ -78,14 +79,15 @@ export function FriendForm({ mode, busy, receipt, summary, onSubmit }: Props) {
               key={summary?.pending ?? 'accept'}
             />
           </div>
+          {launchOption}
           <button className="waitlist-submit" disabled={!!busy}>
-            {busy === 'friend'
+            {busy
               ? sending
                 ? 'Sending…'
                 : 'Joining…'
               : sending
                 ? 'Send invitation'
-                : 'Accept invitation'}
+                : 'Continue to WorkOS'}
             <span aria-hidden="true">→</span>
           </button>
         </>

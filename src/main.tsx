@@ -17,6 +17,7 @@ const THEME_STORAGE_KEY = 'myalter-theme'
 const SIGNED_IN_HINT = 'myalter-check-session'
 const REF_STORAGE_KEY = 'myalter-ref'
 const TRACKED_QUERY_KEY = 'myalter-tracked-query'
+const accountRoutes = ['/desktop', '/invite', '/signup']
 
 function getInitialTheme(): Theme {
   try {
@@ -29,7 +30,7 @@ function getInitialTheme(): Theme {
 }
 
 function getInitialReferralToken(): string | null {
-  if (location.pathname === '/desktop' || location.pathname === '/invite') return null
+  if (accountRoutes.includes(location.pathname)) return null
   try {
     const params = new URLSearchParams(window.location.search)
     const fromUrl = params.get('ref') || params.get('invite')
@@ -65,8 +66,8 @@ function App() {
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
   const [referralToken] = useState<string | null>(getInitialReferralToken)
 
-  const [isWaitlistOpen, setIsWaitlistOpen] = useState(false)
-  const [isLoginOpen, setIsLoginOpen] = useState(['/desktop', '/invite'].includes(location.pathname))
+  const [isWaitlistOpen, setIsWaitlistOpen] = useState(location.pathname === '/' && location.hash === '#waitlist')
+  const [isLoginOpen, setIsLoginOpen] = useState(accountRoutes.includes(location.pathname))
   const [codeEntry, setCodeEntry] = useState(false)
   const [signedIn, setSignedIn] = useState(false)
   const accountChanged = React.useCallback((active: boolean) => {
@@ -124,7 +125,7 @@ function App() {
     document.documentElement.setAttribute('data-theme', theme)
     const metaTheme = document.querySelector('meta[name="theme-color"]')
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#171615' : '#eee9e3')
+      metaTheme.setAttribute('content', theme === 'dark' ? '#000000' : '#eee9e3')
     }
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme)
@@ -135,7 +136,7 @@ function App() {
 
   useEffect(() => {
     const queryString = window.location.search
-    if (['/desktop', '/invite'].includes(location.pathname) || !queryString) return
+    if (accountRoutes.includes(location.pathname) || !queryString) return
 
     try {
       if (window.sessionStorage.getItem(TRACKED_QUERY_KEY) === queryString) {
@@ -170,7 +171,7 @@ function App() {
   }, [])
 
   const closeAccount = () => {
-    if (['/desktop', '/invite'].includes(location.pathname)) history.replaceState(null, '', '/')
+    if (accountRoutes.includes(location.pathname)) history.replaceState(null, '', '/')
     setIsLoginOpen(false)
     setCodeEntry(false)
   }
@@ -315,11 +316,15 @@ function App() {
       <WaitlistModal
         isOpen={isWaitlistOpen}
         referralToken={referralToken}
-        onClose={() => setIsWaitlistOpen(false)}
+        onClose={() => {
+          if (location.hash === '#waitlist') history.replaceState(null, '', '/')
+          setIsWaitlistOpen(false)
+        }}
       />
 
       {isLoginOpen && <AccountDialog
         desktop={location.pathname === '/desktop' ? desktopRequest : undefined}
+        welcome={location.pathname === '/signup' || location.pathname === '/desktop'}
         accepting={location.pathname === '/invite'}
         codeEntry={codeEntry}
         onShareWaitlist={handleOpenShare}

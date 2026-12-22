@@ -24,6 +24,72 @@
 .account-dialog .waitlist-form .mini-modal-copy {
   margin-bottom: 0;
 }
+.account-dialog[data-page='true'] {
+  width: min(calc(100% - 30px), 440px);
+  background: transparent;
+}
+.account-dialog[data-page='true']::backdrop {
+  background: var(--paper);
+  backdrop-filter: none;
+}
+.account-dialog[data-page='true'] .mini-modal-title {
+  font-size: clamp(19px, 4vw, 25px);
+  line-height: 1.35;
+}
+.account-mark {
+  display: block;
+  margin: 0 auto 14px;
+  color: var(--ink);
+}
+[data-theme='dark'] .account-mark {
+  color: white;
+}
+.account-entry:has(.account-mark) {
+  text-align: center;
+}
+.account-options {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.account-options .mini-modal-copy {
+  margin: 0 auto 12px;
+  max-width: 340px;
+  text-wrap: balance;
+}
+.account-options small {
+  color: var(--muted);
+  line-height: 1.6;
+}
+.account-entry .waitlist-form {
+  margin-top: 16px;
+}
+.account-entry .field-group {
+  margin-block: 4px;
+}
+.account-entry .waitlist-error {
+  margin-top: 14px;
+}
+.account-dialog .open-desktop {
+  text-decoration: none;
+}
+.account-dialog .decline-access {
+  margin-top: 10px;
+}
+.desktop-launch-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.desktop-launch-option input {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--ink);
+}
 .friend-counts {
   display: flex;
   align-items: center;
@@ -32,7 +98,6 @@
   gap: 8px;
   padding: 11px 12px;
   background: var(--surface-alt);
-  border: 1px solid var(--letter-line);
   border-radius: 5px;
   font-size: 10.5px;
 }
@@ -78,19 +143,18 @@
   cursor: pointer;
 }
 .account-text:hover,
-.account-dialog a {
+.account-dialog a:not(.open-desktop) {
   color: var(--tone-accent);
   text-decoration: underline;
 }
 .account-action {
-  border: 1px solid var(--letter-line);
   background: var(--surface-alt);
   border-radius: 7px;
   font-size: 11px;
-  padding: 7px 11px;
+  padding: 8px 12px;
 }
 .account-action:hover {
-  border-color: var(--accent);
+  color: var(--tone-accent);
 }
 .account-dialog button:disabled {
   opacity: 0.6;
@@ -101,12 +165,8 @@
   overflow-y: auto;
 }
 .account-apps .provider-line {
-  border-bottom: 1px solid var(--letter-line);
   padding: 10px 5px 10px 0;
   margin: 0;
-}
-.account-apps .provider-line:last-child {
-  border: 0;
 }
 @media (max-width: 440px) {
   .account-dialog.waitlist-card {

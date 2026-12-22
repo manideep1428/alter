@@ -72,6 +72,7 @@ const PRIVACY_SECTIONS: LegalSection[] = [
       'Depending on your request, MyAlter may transmit prompts, relevant conversation history, transcripts, audio, screenshots, selected files, connected app results and task instructions to the services below. Review what is visible on screen and avoid sharing unrelated private information.',
     ],
     items: [
+      'WorkOS handles Google and email sign-in. After you confirm an invitation, we share the email you enter with WorkOS to set up sign-in. We link your verified WorkOS user ID and a hash of your email to your MyAlter account. We do not receive your Google password.',
       'Vercel hosts the website and forwards account requests. Cloudflare hosts the MyAlter service and stores account identifiers, session records, task state and results, and connected app identifiers and status.',
       'OpenAI processes requests for features such as chat, transcription, live voice and computer assistance. If you choose a separate model provider or plugin, data used by that feature may go to that service under its own terms.',
       'E2B provides temporary cloud computers for tasks that need them. Files and instructions needed for a task may be copied there. A workspace can run for up to 24 hours.',

@@ -5,6 +5,16 @@ import './account.css'
 
 type App = { slug: string; name: string; connected: boolean; needsSetup?: boolean }
 type Pairing = { port: number; state: string; challenge: string }
+type Screen = 'welcome' | 'signup' | 'email' | 'login'
+const desktopLink = 'myalter://sign-in'
+
+function returnToDesktop(desktop: Pairing, result: 'declined' | 'waitlist' | { code: string }) {
+  const target = new URL('http://127.0.0.1:' + desktop.port + '/callback')
+  target.searchParams.set('state', desktop.state)
+  if (typeof result === 'string') target.searchParams.set('result', result)
+  else target.searchParams.set('code', result.code)
+  location.replace(target.href)
+}
 
 function pairing(): Pairing | null {
   if (location.pathname !== '/desktop') return null
@@ -24,7 +34,12 @@ function pairing(): Pairing | null {
   return { port, state, challenge }
 }
 
+const result = location.pathname === '/desktop'
+  ? new URLSearchParams(location.hash.slice(1)).get('result')
+  : location.pathname === '/signup' ? location.hash.slice(1) : ''
+if (location.pathname === '/signup') history.replaceState(null, '', '/signup')
 export const desktopRequest = pairing()
+if (desktopRequest && result === 'denied') returnToDesktop(desktopRequest, 'declined')
 // Read the fragment before rendering. Never send it to attribution or save it in browser storage.
 const friendToken = location.pathname === '/invite' ? location.hash.slice(1) : ''
 if (location.pathname === '/invite') history.replaceState(null, '', '/invite')
@@ -52,15 +67,17 @@ async function api<T>(
     body: data ? JSON.stringify(data) : undefined,
     signal: AbortSignal.timeout(20000),
   })
-  if (response.status === 401 && path !== 'redeem') throw new Expired()
+  if (path.startsWith('workos/') && !response.ok) {
+    if (response.status === 503)
+      throw new InviteError('Sign-in is temporarily unavailable. Please try again later.')
+    if (response.status === 429)
+      throw new InviteError('Too many attempts. Please wait before trying again.')
+    if (response.status === 409)
+      throw new InviteError('This account already exists. Log in to continue.')
+    throw new InviteError('Check your invitation and email. Used or expired invitations won’t work.')
+  }
+  if (response.status === 401) throw new Expired()
   if (path.startsWith('friends') && !response.ok) {
-    if (path === 'friends/accept') {
-      throw new InviteError(
-        response.status === 409
-          ? 'This browser is already signed in. Please open your invitation in a private window.'
-          : 'Check the email address. If this link was used or expired, ask for a new invitation.',
-      )
-    }
     if (response.status === 409)
       throw new InviteError(
         'This address may already be invited, or all your spots are taken. Reopen this window to check.',
@@ -75,6 +92,7 @@ async function api<T>(
 
 export function AccountDialog({
   desktop,
+  welcome,
   accepting,
   codeEntry,
   onShareWaitlist,
@@ -83,6 +101,7 @@ export function AccountDialog({
   onJoinWaitlist,
 }: {
   desktop?: Pairing | null
+  welcome: boolean
   accepting: boolean
   codeEntry: boolean
   onShareWaitlist: () => void
@@ -91,6 +110,7 @@ export function AccountDialog({
   onJoinWaitlist: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [screen, setScreen] = useState<Screen>(welcome ? 'welcome' : codeEntry ? 'signup' : 'login')
   const [account, setAccount] = useState('')
   const [inviting, setInviting] = useState(false)
   const [enteredCode, setEnteredCode] = useState('')
@@ -105,8 +125,14 @@ export function AccountDialog({
   const [link, setLink] = useState('')
   const [pending, setPending] = useState('')
   const sequence = useRef(0)
-  const [joined, setJoined] = useState(false)
+  const joined = !!account && welcome && (result === 'launch' || result === 'joined')
+  const launched = useRef(false)
+  const started = useRef(false)
+  const [openDesktop, setOpenDesktop] = useState(
+    () => result === 'launch' || (result !== 'joined' && desktop === undefined && window.matchMedia('(pointer: fine)').matches),
+  )
   const directory = !!account && desktop === undefined && !friend && !joined
+  const showWelcome = loaded && !account && !friend && desktop !== null && screen === 'welcome'
   const [summary, setSummary] = useState<InviteSummary>()
   const [receipt, setReceipt] = useState('')
 
@@ -169,8 +195,6 @@ export function AccountDialog({
           setError(
             'Connected apps are unavailable on this server. You can still sign in to the desktop.',
           )
-        } else if (action === 'redeem') {
-          setError('Could not sign in. Check your connection and use a valid, unused invitation.')
         } else {
           setError('Could not complete this request. Check your connection and try again.')
         }
@@ -204,27 +228,43 @@ export function AccountDialog({
     }
   }, [friend, account, summary, busy, checkInvites])
 
-  function submitFriend(email: string, code?: string) {
+  const authenticate = useCallback((email?: string, invite?: string) => {
+    void run('workos', async () => {
+      const { url } = await api<{ url: string }>('workos/start', '', {
+        intent: invite ? 'signup' : 'login', code: invite, email, desktop, launch: openDesktop,
+      })
+      const target = new URL(url)
+      if (target.origin !== 'https://api.workos.com' ||
+          target.pathname !== '/user_management/authorize' || target.username || target.password)
+        throw new Error('Unexpected authentication provider')
+      window.location.assign(target.href)
+    })
+  }, [desktop, openDesktop, run])
+
+  useEffect(() => {
+    if (!loaded || account || friend || screen !== 'login' || started.current || error) return
+    started.current = true
+    authenticate()
+  }, [account, authenticate, error, friend, loaded, screen])
+
+  useEffect(() => {
+    if (!joined || !openDesktop || launched.current) return
+    launched.current = true
+    // Browsers may require a click. The same link remains available below.
+    try {
+      window.location.assign(desktopLink)
+    } catch {
+      setOpenDesktop(false)
+    }
+  }, [joined, openDesktop])
+
+  function submitFriend(email: string) {
+    if (friend === 'accept') return authenticate(email, friendToken)
     setReceipt('')
     void run('friend', async () => {
-      if (friend === 'accept' || code) {
-        const result = await api<{ account: string }>('friends/accept', '', {
-          email,
-          token: code || friendToken,
-        })
-        setJoined(desktop === undefined)
-        identify(result.account)
-      } else {
-        const result = await api<{ preview: boolean; summary: InviteSummary }>('friends', account, {
-          email,
-        })
-        setSummary(result.summary)
-        setReceipt(
-          result.preview
-            ? 'Invitation saved to the local test inbox.'
-            : 'Invitation sent to ' + email + '.',
-        )
-      }
+      const result = await api<{ preview: boolean; summary: InviteSummary }>('friends', account, { email })
+      setSummary(result.summary)
+      setReceipt(result.preview ? 'Invitation saved to the local test inbox.' : 'Invitation sent to ' + email + '.')
     })
   }
 
@@ -296,57 +336,109 @@ export function AccountDialog({
     .filter((app) => app.name.toLowerCase().includes(search.trim().toLowerCase()))
     .sort((a, b) => Number(b.connected) - Number(a.connected) || a.name.localeCompare(b.name))
 
+  function changeScreen(next: Screen) {
+    started.current = false
+    setEnteredCode('')
+    setError('')
+    setScreen(next)
+  }
+
+  function close() {
+    if (desktop) returnToDesktop(desktop, 'declined')
+    else onClose()
+  }
+
+  function waitlist() {
+    if (desktop) returnToDesktop(desktop, 'waitlist')
+    else onJoinWaitlist()
+  }
+
+  function heading() {
+    if (!loaded) return 'MyAlter'
+    if (desktop === null) return 'Start from MyAlter desktop'
+    if (showWelcome && result === 'denied') return 'MyAlter is invite-only'
+    if (showWelcome && result === 'expired') return 'Sign-in couldn’t finish'
+    if (joined || showWelcome) return 'Welcome to MyAlter'
+    if (friend === 'send') return 'Invite a friend'
+    if (friend === 'accept') return 'You’re invited'
+    if (directory) return 'Connections'
+    if (account) return 'Connect MyAlter desktop'
+    if (screen === 'signup') return 'Enter your invitation code'
+    return screen === 'email' ? 'Create your account' : 'Log in to MyAlter'
+  }
+
+  const launchOption = desktop === undefined && (
+    <label className="desktop-launch-option">
+      <input
+        type="checkbox"
+        checked={openDesktop}
+        disabled={!!busy}
+        onChange={(e) => setOpenDesktop(e.target.checked)}
+      />
+      Open MyAlter desktop after signup
+    </label>
+  )
+
   return (
     <dialog
       ref={dialog}
       aria-labelledby="account-heading"
-      className={'waitlist-card account-dialog' + (directory ? ' directory' : '')}
+      className={'waitlist-card account-dialog' + (directory ? ' directory' : ' account-entry')}
+      data-page={(welcome || accepting) && !directory && !inviting}
       onCancel={(e) => {
         e.preventDefault()
-        if (!busy) onClose()
+        if (!busy) close()
       }}
     >
       <button
         type="button"
         className="waitlist-close"
         aria-label="Close"
-        onClick={onClose}
+        onClick={close}
         disabled={!!busy && busy !== 'refresh'}
       >
         ×
       </button>
-      <div className="letter-kicker kicker-brand">
-        <BrandLogo size={15} /> my alter · early access
-      </div>
-      <h2 id="account-heading" className="mini-modal-title">
-        {joined
-          ? 'Welcome to MyAlter'
-          : friend === 'send'
-            ? 'Invite a friend'
-            : friend === 'accept'
-              ? 'You’re invited'
-              : directory
-                ? 'Connections'
-                : desktop !== undefined
-                  ? 'Connect MyAlter desktop'
-                  : codeEntry
-                    ? 'Enter your invitation code'
-                    : 'Log in to MyAlter'}
-      </h2>
+      {directory || friend === 'send' ? (
+        <div className="letter-kicker kicker-brand"><BrandLogo size={15} /> my alter · early access</div>
+      ) : (
+        <BrandLogo size={showWelcome || joined ? 64 : 44} className="account-mark" />
+      )}
+      <h2 id="account-heading" className="mini-modal-title" aria-live="polite">{heading()}</h2>
       {!loaded ? (
         <p role="status">Checking your session…</p>
       ) : desktop === null ? (
         <p>Start again from MyAlter on this computer. Open Settings → General → Sign in.</p>
-      ) : joined ? (
-        <>
+      ) : showWelcome ? (
+        <div className="account-options">
           <p className="mini-modal-copy">
-            You’re signed in. You can now connect apps or invite friends. To use MyAlter on your
-            computer, choose Settings → General → Sign in on the desktop app.
+            {result === 'denied'
+              ? 'This account doesn’t have access. Use the invited email address or join the waitlist.'
+              : result === 'expired'
+              ? 'Please try again. Your invitation is still available if you haven’t used it.'
+              : desktop
+              ? 'Sign in or use your invitation to get started. You’ll confirm access before returning to the desktop app.'
+              : 'Your personal AI coworker. Use your invitation to create an account and get started.'}
           </p>
-          <button className="waitlist-submit" onClick={onClose}>
-            Done
+          <button className="waitlist-submit" onClick={() => changeScreen('signup')}>
+            Sign up with an invitation <span aria-hidden="true">→</span>
           </button>
-        </>
+          <button className="secondary-btn" onClick={() => changeScreen('login')}>
+            Log in to an existing account
+          </button>
+          <button className="account-text" onClick={waitlist}>Join the waitlist</button>
+        </div>
+      ) : joined ? (
+        <div className="account-options">
+          <p className="mini-modal-copy">
+            {openDesktop
+              ? 'Your account is ready. Confirm access in your browser to finish connecting this computer.'
+              : 'Your account is ready. Open MyAlter to connect this computer, or stay here to manage your apps.'}
+          </p>
+          <a className="waitlist-submit open-desktop" href={desktopLink}>Open MyAlter desktop <span aria-hidden="true">↗</span></a>
+          <button className="account-text" onClick={onClose}>Continue on the website</button>
+          <small>If the app doesn’t open, choose Settings → General → Sign in in MyAlter.</small>
+        </div>
       ) : friend === 'accept' && account ? (
         <p>
           This browser is already signed in. To accept an invitation for another account, open the
@@ -362,6 +454,7 @@ export function AccountDialog({
             summary={summary}
             receipt={receipt}
             onSubmit={submitFriend}
+            launchOption={friend === 'accept' ? launchOption : null}
           />
           {inviting && (
             <div className="account-line">
@@ -382,62 +475,74 @@ export function AccountDialog({
             </div>
           )}
         </>
+      ) : !account && screen === 'login' ? (
+        <div className="account-options">
+          <p className="mini-modal-copy">
+            {busy ? 'Opening WorkOS…' : 'Sign in with Google or a code sent to your email.'}
+          </p>
+          <button className="waitlist-submit" disabled={!!busy} onClick={() => authenticate()}>
+            Continue to sign in <span aria-hidden="true">→</span>
+          </button>
+          <button className="account-text" disabled={!!busy} onClick={() => changeScreen('signup')}>
+            Have an invitation? Sign up
+          </button>
+          <button className="account-text" disabled={!!busy} onClick={waitlist}>Join the waitlist</button>
+        </div>
       ) : !account ? (
         <form
           className="waitlist-form"
           onSubmit={(e) => {
             e.preventDefault()
             if (busy) return
-            const values = new FormData(e.currentTarget)
-            const code = String(values.get('invite') ?? '').trim()
-            if (code.startsWith('mf_')) {
-              submitFriend(String(values.get('email') ?? '').trim(), code)
+            const code = enteredCode.trim()
+            if (screen === 'email') {
+              const email = String(new FormData(e.currentTarget).get('email') ?? '').trim()
+              authenticate(email, code)
               return
             }
-            void run('redeem', async () => {
-              const result = await api<{ account: string }>('redeem', '', { code })
-              identify(result.account)
+            void run('check', async () => {
+              await api('workos/check', '', { code })
+              setScreen('email')
             })
           }}
         >
-          <p className="mini-modal-copy">
-            {codeEntry || isEmailInvite
-              ? 'Use the code from your invitation to join MyAlter and sign in automatically.'
-              : 'Enter a private sign-in code. If you’ve already used yours, ask MyAlter for a fresh code.'}
-          </p>
-          <div className="field-group">
-            <label htmlFor="invite-code">Private invitation code</label>
-            <input
-              id="invite-code"
-              name="invite"
-              type="password"
-              autoComplete="one-time-code"
-              spellCheck={false}
-              required
-              maxLength={67}
-              value={enteredCode}
-              onChange={(event) => setEnteredCode(event.target.value)}
-              placeholder="Paste your code"
-            />
-          </div>
-          {isEmailInvite && (
-            <div className="field-group">
-              <label htmlFor="friend-email">Email address that received the invitation</label>
-              <input
-                id="friend-email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                maxLength={254}
-                required
-                placeholder="you@example.com"
-              />
-            </div>
+          {screen === 'signup' ? (
+            <>
+              <p className="mini-modal-copy">
+                MyAlter is invite-only. Checking your code won’t use it up.
+              </p>
+              <div className="field-group">
+                <label htmlFor="invite-code">Invitation code</label>
+                <input key="code" id="invite-code" name="invite" type="password" autoComplete="one-time-code"
+                  spellCheck={false} required maxLength={67} value={enteredCode}
+                  onChange={(event) => setEnteredCode(event.target.value)}
+                  placeholder="Paste your code" />
+              </div>
+              <button className="waitlist-submit" disabled={!!busy}>
+                {busy ? 'Checking invitation…' : 'Continue →'}
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="mini-modal-copy">
+                Invitation confirmed. Use the same email with Google or an email code on WorkOS.
+              </p>
+              <div className="field-group">
+                <label htmlFor="friend-email">{isEmailInvite ? 'Email that received the invitation' : 'Email address'}</label>
+                <input key="email" id="friend-email" name="email" type="email" autoComplete="email"
+                  maxLength={254} required placeholder="you@example.com" />
+              </div>
+              {launchOption}
+              <button className="waitlist-submit" disabled={!!busy}>
+                {busy ? 'Opening WorkOS…' : 'Continue to WorkOS →'}
+              </button>
+              <button type="button" className="account-text" disabled={!!busy}
+                onClick={() => changeScreen('signup')}>Use a different code</button>
+            </>
           )}
-          <button className="waitlist-submit" disabled={!!busy}>
-            {busy ? 'Signing in…' : isEmailInvite || codeEntry ? 'Join MyAlter →' : 'Sign in →'}
-          </button>
-          <button type="button" className="account-text" disabled={!!busy} onClick={onJoinWaitlist}>
+          <button type="button" className="account-text" disabled={!!busy}
+            onClick={() => changeScreen('login')}>Already have an account? Log in</button>
+          <button type="button" className="account-text" disabled={!!busy} onClick={waitlist}>
             No invitation? Join the waitlist
           </button>
         </form>
@@ -453,6 +558,7 @@ export function AccountDialog({
               onClick={() =>
                 void run('logout', async () => {
                   await api('logout', account, {})
+                  changeScreen('welcome')
                   identify('')
                 })
               }
@@ -474,21 +580,21 @@ export function AccountDialog({
                     const { code } = await api<{ code: string }>('approve', account, {
                       challenge: desktop.challenge,
                     })
-                    const target = new URL('http://127.0.0.1:' + desktop.port + '/callback')
-                    target.searchParams.set('state', desktop.state)
-                    target.searchParams.set('code', code)
-                    location.replace(target.href)
+                    returnToDesktop(desktop, { code })
                   })
                 }
               >
                 Allow desktop sign-in →
               </button>
+              <button className="account-text decline-access" disabled={!!busy} onClick={close}>
+                Don’t allow
+              </button>
             </>
           ) : (
             <>
               <p className="mini-modal-copy">
-                Connect apps here, then sign in from Settings → General on your desktop. Changes
-                apply to all your signed-in devices.
+                Changes apply to all your signed-in devices.{' '}
+                <a href={desktopLink}>Open MyAlter desktop</a>
               </p>
               <button
                 className="account-action invite-member"
