@@ -8,6 +8,7 @@ import { WaitlistModal } from './components/WaitlistModal'
 import { InviteShareModal } from './components/HeaderModals'
 import { AccountDialog, desktopRequest } from './components/AccountDialog'
 import { BrandLogo } from './components/BrandLogo'
+import { TypedText } from './components/TypedText'
 import { postWebsiteApi } from './lib/websiteApi'
 
 type Route = 'home' | 'privacy' | 'terms'
@@ -18,6 +19,7 @@ const SIGNED_IN_HINT = 'myalter-check-session'
 const REF_STORAGE_KEY = 'myalter-ref'
 const TRACKED_QUERY_KEY = 'myalter-tracked-query'
 const accountRoutes = ['/desktop', '/invite', '/signup']
+const TYPING_LOOP_MS = 6500
 
 function getInitialTheme(): Theme {
   try {
@@ -233,13 +235,13 @@ function App() {
           <section className="intro" aria-label="About My Alter">
             <p className="highlight lead">
               Your personal AI coworker.<br />
-              You focus. <span className="tone-accent">MyAlter</span> handles&nbsp;the&nbsp;rest.
+              You focus. <TypedText className="tone-accent" text="MyAlter" delay={350} loopDuration={TYPING_LOOP_MS} /> handles&nbsp;the&nbsp;rest.
             </p>
             <p className="highlight">
-              <span className="tone-sky">Talk or type</span> from anywhere on your desktop. MyAlter works quietly <span className="tone-mint">in the background</span> across your computer, connected apps, and the cloud.
+              <TypedText className="tone-sky" text="Talk or type" delay={850} loopDuration={TYPING_LOOP_MS} /> from anywhere on your desktop. MyAlter works quietly <TypedText className="tone-mint" text="in the background" delay={1550} loopDuration={TYPING_LOOP_MS} /> across your computer, connected apps, and the cloud.
             </p>
             <p className="highlight">
-              From checking emails and managing your schedule to organizing files, creating reminders, and <span className="tone-amber">running multiple tasks at once</span>, MyAlter helps you get things done without breaking your flow.
+              From checking emails and managing your schedule to organizing files, creating reminders, and <TypedText className="tone-amber" text="running multiple tasks at once," delay={2460} loopDuration={TYPING_LOOP_MS} /> MyAlter helps you get things done without breaking your flow.
             </p>
             <p className="highlight">
               No extra tabs. No complicated dashboard. Just ask.

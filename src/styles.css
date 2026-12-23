@@ -93,7 +93,7 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background: url('/myalter-logo-dark.svg') center / min(121.5vw, 144svh) auto no-repeat;
-  opacity: 0.07;
+  opacity: 0.04;
 }
 
 [data-theme='light'] body::before {
@@ -226,6 +226,52 @@ button:focus-visible {
 .tone-mint { color: var(--tone-mint); }
 .tone-sky { color: var(--tone-sky); }
 .tone-amber { color: var(--tone-amber); }
+
+/* Typewriter reveal for the colored phrases on the landing page.
+   Kept in normal inline flow so phrases wrap and align like plain text on mobile. */
+.typed-rest {
+  visibility: hidden;
+}
+
+.typed-caret {
+  display: inline-block;
+  width: 1px;
+  height: 1em;
+  margin-left: 1px;
+  vertical-align: -0.14em;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 0.25s ease 0.4s;
+}
+
+.typed--started:not(.typed--done) .typed-caret {
+  opacity: 1;
+  transition: none;
+  animation: typedCaretBlink 0.8s step-end infinite;
+}
+
+@keyframes typedCaretBlink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
 
 .intro-actions {
   display: flex;
@@ -1263,5 +1309,10 @@ button:focus-visible {
   *::after {
     scroll-behavior: auto !important;
     transition-duration: .01ms !important;
+  }
+
+  .typed-caret {
+    animation: none !important;
+    transition: none !important;
   }
 }
