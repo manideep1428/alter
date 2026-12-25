@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#17171a" />
     <meta name="description" content="My Alter (myalter.dev) is a personal AI co-worker that keeps track of what you’re working on and handles side tasks in the background." />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="icon" type="image/svg+xml" href="/myalter-logo-dark.svg" media="(prefers-color-scheme: dark)" />
@@ -19,6 +19,20 @@
         var saved = localStorage.getItem('myalter-theme');
         var theme = saved === 'light' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', theme);
+        var p = location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+        var h = location.hash.replace(/^#\/?/, '').toLowerCase();
+        var t = p || h;
+        var hasSessionHint = !!localStorage.getItem('myalter-check-session');
+        var explicitHome = new URLSearchParams(location.search).get('home') === '1';
+        var hideLogo =
+          t === 'dashboard' ||
+          t === 'connections' ||
+          t === 'connectors' ||
+          t === 'signup' ||
+          t === 'desktop' ||
+          t === 'invite' ||
+          (!t && hasSessionHint && !explicitHome);
+        document.documentElement.setAttribute('data-watermark', hideLogo ? 'off' : 'on');
       } catch (e) {}
     </script>
   </head>

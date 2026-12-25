@@ -4,14 +4,16 @@ import '@fontsource/opendyslexic/400.css'
 import '@fontsource/opendyslexic/700.css'
 import './styles.css'
 import { PrivacyPolicyPage, TermsOfServicePage } from './pages/LegalPages'
+import { ConnectionsPage } from './pages/ConnectionsPage'
 import { WaitlistModal } from './components/WaitlistModal'
 import { InviteShareModal } from './components/HeaderModals'
 import { AccountDialog, desktopRequest } from './components/AccountDialog'
+import { AccountMenu } from './components/AccountMenu'
 import { BrandLogo } from './components/BrandLogo'
-import { TypedText } from './components/TypedText'
+import { TypedText, useTypedSequence } from './components/TypedText'
 import { postWebsiteApi } from './lib/websiteApi'
 
-type Route = 'home' | 'privacy' | 'terms'
+type Route = 'home' | 'connections' | 'privacy' | 'terms'
 type Theme = 'dark' | 'light'
 
 const THEME_STORAGE_KEY = 'myalter-theme'
@@ -19,7 +21,13 @@ const SIGNED_IN_HINT = 'myalter-check-session'
 const REF_STORAGE_KEY = 'myalter-ref'
 const TRACKED_QUERY_KEY = 'myalter-tracked-query'
 const accountRoutes = ['/desktop', '/invite', '/signup']
-const TYPING_LOOP_MS = 6500
+const dashboardPaths = ['/dashboard', '/connections', '/connectors']
+const TYPED_PHRASES = [
+  'MyAlter',
+  'Talk or type',
+  'in the background',
+  'running multiple tasks at once,',
+] as const
 
 function getInitialTheme(): Theme {
   try {
@@ -52,6 +60,8 @@ function resolveRoute(): Route {
   const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase()
   const target = path || hash
 
+  if (target === 'dashboard' || target === 'connections' || target === 'connectors')
+    return 'connections'
   if (target === 'privacy' || target === 'privacy-policy') return 'privacy'
   if (target === 'terms' || target === 'terms-of-service') return 'terms'
   return 'home'
@@ -59,12 +69,14 @@ function resolveRoute(): Route {
 
 const ROUTE_TITLES: Record<Route, string> = {
   home: 'My Alter — a little more room for you',
+  connections: 'Dashboard — My Alter',
   privacy: 'Privacy Policy — My Alter',
   terms: 'Terms of Service — My Alter',
 }
 
 function App() {
   const [route, setRoute] = useState<Route>(resolveRoute)
+  const typed = useTypedSequence(TYPED_PHRASES, { enabled: route === 'home' })
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
   const [referralToken] = useState<string | null>(getInitialReferralToken)
 
@@ -72,8 +84,18 @@ function App() {
   const [isLoginOpen, setIsLoginOpen] = useState(accountRoutes.includes(location.pathname))
   const [codeEntry, setCodeEntry] = useState(false)
   const [signedIn, setSignedIn] = useState(false)
+  const [sessionChecked, setSessionChecked] = useState(false)
+  const [profile, setProfile] = useState<{
+    account: string
+    name: string | null
+    email: string | null
+    avatar: string | null
+  } | null>(null)
+  const [loggingOut, setLoggingOut] = useState(false)
+  const [sessionTick, setSessionTick] = useState(0)
   const accountChanged = React.useCallback((active: boolean) => {
     setSignedIn(active)
+    if (!active) setProfile(null)
     try {
       if (active) localStorage.setItem(SIGNED_IN_HINT, '1')
       else localStorage.removeItem(SIGNED_IN_HINT)
@@ -84,10 +106,19 @@ function App() {
 
   // Only returning members need a session check on the public homepage.
   useEffect(() => {
-    if (route !== 'home' || isLoginOpen || signedIn) return
+    if (route !== 'home' || isLoginOpen || signedIn) {
+      setSessionChecked(true)
+      return
+    }
+    let hasHint = false
     try {
-      if (!localStorage.getItem(SIGNED_IN_HINT)) return
+      hasHint = !!localStorage.getItem(SIGNED_IN_HINT)
     } catch {
+      setSessionChecked(true)
+      return
+    }
+    if (!hasHint) {
+      setSessionChecked(true)
       return
     }
     const controller = new AbortController()
@@ -100,9 +131,46 @@ function App() {
     }).then(async response => {
       const active = response.ok && !!(await response.json()).account
       if (!controller.signal.aborted && (active || response.status === 401)) accountChanged(active)
-    }).catch(() => {})
+    }).catch(() => { }).finally(() => {
+      if (!controller.signal.aborted) setSessionChecked(true)
+    })
     return () => controller.abort()
   }, [route, isLoginOpen, signedIn, accountChanged])
+
+  // Load the signed-in member's display name and email for the top header.
+  useEffect(() => {
+    if (!signedIn) {
+      setProfile(null)
+      return
+    }
+    const controller = new AbortController()
+    void fetch('/account-api/me', {
+      headers: { 'X-MyAlter': 'web' },
+      credentials: 'same-origin',
+      redirect: 'error',
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (controller.signal.aborted) return
+        if (response.status === 401) {
+          accountChanged(false)
+          return
+        }
+        if (!response.ok) return
+        const data = (await response.json()) as {
+          account: string
+          name: string | null
+          email: string | null
+          avatar?: string | null
+        }
+        if (!controller.signal.aborted && data.account) {
+          setProfile({ ...data, avatar: data.avatar ?? null })
+        }
+      })
+      .catch(() => { })
+    return () => controller.abort()
+  }, [signedIn, accountChanged])
 
   const [isShareOpen, setIsShareOpen] = useState(false)
   const [isShareLoading, setIsShareLoading] = useState(false)
@@ -119,15 +187,25 @@ function App() {
     }
   }, [])
 
+  const explicitHome =
+    route === 'home' && new URLSearchParams(window.location.search).get('home') === '1'
+  const showWatermark =
+    route !== 'connections' &&
+    !isLoginOpen &&
+    !accountRoutes.includes(location.pathname) &&
+    !(route === 'home' && (signedIn || !sessionChecked) && !explicitHome)
+
   useEffect(() => {
     document.title = ROUTE_TITLES[route]
-  }, [route])
+    document.body.dataset.page = route
+    document.documentElement.setAttribute('data-watermark', showWatermark ? 'on' : 'off')
+  }, [route, showWatermark])
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
     const metaTheme = document.querySelector('meta[name="theme-color"]')
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#000000' : '#eee9e3')
+      metaTheme.setAttribute('content', theme === 'dark' ? '#17171a' : '#eee9e3')
     }
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme)
@@ -172,6 +250,37 @@ function App() {
       })
   }, [])
 
+  const navigate = React.useCallback(
+    (next: Route, opts?: { explicitHome?: boolean }) => {
+      const path =
+        next === 'home'
+          ? opts?.explicitHome
+            ? '/?home=1'
+            : '/'
+          : next === 'connections'
+            ? dashboardPaths.includes(location.pathname)
+              ? location.pathname
+              : '/dashboard'
+            : '/' + next
+      if (location.pathname + location.search !== path) history.pushState(null, '', path)
+      setRoute(next)
+    },
+    [],
+  )
+
+  const openConnections = React.useCallback(() => {
+    setIsLoginOpen(false)
+    setCodeEntry(false)
+    navigate('connections')
+  }, [navigate])
+
+  useEffect(() => {
+    if (!signedIn || route !== 'home' || isLoginOpen || accountRoutes.includes(location.pathname))
+      return
+    if (new URLSearchParams(window.location.search).get('home') === '1') return
+    if (location.pathname === '/') openConnections()
+  }, [signedIn, route, isLoginOpen, openConnections])
+
   const closeAccount = () => {
     if (accountRoutes.includes(location.pathname)) history.replaceState(null, '', '/')
     setIsLoginOpen(false)
@@ -202,32 +311,116 @@ function App() {
     }
   }
 
+  const handleLogout = async () => {
+    if (loggingOut) return
+    setLoggingOut(true)
+    try {
+      await fetch('/account-api/workos/logout', {
+        method: 'POST',
+        headers: { 'X-MyAlter': 'web' },
+        credentials: 'same-origin',
+        redirect: 'error',
+        cache: 'no-store',
+      })
+      try {
+        sessionStorage.setItem('myalter-switch-account', '1')
+      } catch {
+        // ignore storage errors
+      }
+    } catch {
+      // Clear local UI state even if the network drops during sign-out.
+    } finally {
+      accountChanged(false)
+      setSessionTick((t) => t + 1)
+      setLoggingOut(false)
+      if (route === 'connections') navigate('home')
+    }
+  }
+
   return (
     <div className={route === 'home' ? 'page-shell' : 'page-shell page-shell--legal'}>
-      {route === 'home' && (
+      {(route === 'home' || route === 'connections') && (
         <header className="site-header">
           <a
             className="brand"
-            href="/"
-            aria-label="MyAlter home"
+            href={signedIn ? '/dashboard' : '/'}
+            aria-label={signedIn ? 'MyAlter dashboard' : 'MyAlter home'}
+            onClick={(e) => {
+              e.preventDefault()
+              navigate(signedIn ? 'connections' : 'home')
+            }}
           >
             <BrandLogo className="brand-logo" size={24} />
             <span className="brand-name">MyAlter</span>
           </a>
           <nav className="header-links" aria-label="Main navigation">
-            <button
-              type="button"
-              className="header-link-btn"
-              onClick={() => setIsLoginOpen(true)}
-            >
-              {signedIn ? 'Connections' : 'Log in'}
-            </button>
+            {signedIn ? (
+              <div className="header-account">
+                {route !== 'connections' && (
+                  <button
+                    type="button"
+                    className="header-link-btn header-link-btn--muted"
+                    onClick={() => navigate('connections')}
+                  >
+                    Dashboard
+                  </button>
+                )}
+                <AccountMenu
+                  name={profile?.name ?? null}
+                  email={profile?.email ?? profile?.account ?? null}
+                  avatar={profile?.avatar ?? null}
+                  badge="member"
+                  navLabel={route === 'connections' ? 'Home' : 'Dashboard'}
+                  onNavigate={() =>
+                    route === 'connections'
+                      ? navigate('home', { explicitHome: true })
+                      : navigate('connections')
+                  }
+                  loggingOut={loggingOut}
+                  onLogout={() => void handleLogout()}
+                />
+              </div>
+            ) : route === 'connections' ? (
+              <button
+                type="button"
+                className="header-link-btn"
+                onClick={() => navigate('home')}
+              >
+                Home
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="header-link-btn"
+                onClick={() => setIsLoginOpen(true)}
+              >
+                Log in
+              </button>
+            )}
           </nav>
         </header>
       )}
 
       <main id="home" className="main-content">
-        {route === 'privacy' ? (
+        {route === 'connections' ? (
+          <ConnectionsPage
+            key={sessionTick}
+            profile={profile}
+            theme={theme}
+            onToggleTheme={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
+            loggingOut={loggingOut}
+            onLogout={() => void handleLogout()}
+            onAccount={accountChanged}
+            onOpenLogin={(withCode) => {
+              setCodeEntry(!!withCode)
+              setIsLoginOpen(true)
+            }}
+            onJoinWaitlist={() => setIsWaitlistOpen(true)}
+            onShareWaitlist={() => {
+              void handleOpenShare()
+            }}
+          />
+        ) : route === 'privacy' ? (
           <PrivacyPolicyPage />
         ) : route === 'terms' ? (
           <TermsOfServicePage />
@@ -235,13 +428,13 @@ function App() {
           <section className="intro" aria-label="About My Alter">
             <p className="highlight lead">
               Your personal AI coworker.<br />
-              You focus. <TypedText className="tone-accent" text="MyAlter" delay={350} loopDuration={TYPING_LOOP_MS} /> handles&nbsp;the&nbsp;rest.
+              You focus. <TypedText className="tone-accent" text={TYPED_PHRASES[0]} count={typed.counts[0]} active={typed.activeIndex === 0} /> handles&nbsp;the&nbsp;rest.
             </p>
             <p className="highlight">
-              <TypedText className="tone-sky" text="Talk or type" delay={850} loopDuration={TYPING_LOOP_MS} /> from anywhere on your desktop. MyAlter works quietly <TypedText className="tone-mint" text="in the background" delay={1550} loopDuration={TYPING_LOOP_MS} /> across your computer, connected apps, and the cloud.
+              <TypedText className="tone-sky" text={TYPED_PHRASES[1]} count={typed.counts[1]} active={typed.activeIndex === 1} /> from anywhere on your desktop. MyAlter works quietly <TypedText className="tone-mint" text={TYPED_PHRASES[2]} count={typed.counts[2]} active={typed.activeIndex === 2} /> across your computer, connected apps, and the cloud.
             </p>
             <p className="highlight">
-              From checking emails and managing your schedule to organizing files, creating reminders, and <TypedText className="tone-amber" text="running multiple tasks at once," delay={2460} loopDuration={TYPING_LOOP_MS} /> MyAlter helps you get things done without breaking your flow.
+              From checking emails and managing your schedule to organizing files, creating reminders, and <TypedText className="tone-amber" text={TYPED_PHRASES[3]} count={typed.counts[3]} active={typed.activeIndex === 3} /> MyAlter helps you get things done without breaking your flow.
             </p>
             <p className="highlight">
               No extra tabs. No complicated dashboard. Just ask.
@@ -254,66 +447,56 @@ function App() {
               >
                 Join the waitlist <span aria-hidden="true">→</span>
               </button>
-              {!signedIn && (
-                <button
-                  type="button"
-                  className="code-link"
-                  onClick={() => {
-                    setCodeEntry(true)
-                    setIsLoginOpen(true)
-                  }}
-                >
-                  Have a code?
-                </button>
-              )}
             </div>
           </section>
         )}
       </main>
 
-      <footer className="site-footer">
-        <div className="footer-main">
-          <span className="highlight copyright">Copyright © 2026 My Alter</span>
-          <nav className="footer-links" aria-label="Footer navigation">
-            <a className="highlight" href="mailto:hello@myalter.dev?subject=Blog">Blog</a>
-            <a
-              className="highlight"
-              href="/privacy"
-              aria-current={route === 'privacy' ? 'page' : undefined}
-            >
-              Privacy policy
-            </a>
-            <a
-              className="highlight"
-              href="/terms"
-              aria-current={route === 'terms' ? 'page' : undefined}
-            >
-              Terms of service
-            </a>
-            <a className="highlight" href="mailto:support@myalter.dev?subject=Support">Support</a>
-          </nav>
-        </div>
+      {(route !== 'connections' || !signedIn) && (
+        <footer className="site-footer">
+          <div className="footer-main">
+            <span className="highlight copyright">Copyright © 2026 My Alter</span>
+            <nav className="footer-links" aria-label="Footer navigation">
+              <a className="highlight" href="mailto:hello@myalter.dev?subject=Blog">Blog</a>
+              <a
+                className="highlight"
+                href="/privacy"
+                aria-current={route === 'privacy' ? 'page' : undefined}
+              >
+                Privacy policy
+              </a>
+              <a
+                className="highlight"
+                href="/terms"
+                aria-current={route === 'terms' ? 'page' : undefined}
+              >
+                Terms of service
+              </a>
+              <a className="highlight" href="mailto:support@myalter.dev?subject=Support">Support</a>
+            </nav>
+          </div>
 
-        <button
-          type="button"
-          className="theme-toggle"
-          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-          aria-pressed={theme === 'dark'}
-          onClick={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
-        >
-          {theme === 'dark' ? (
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
-            </svg>
-          ) : (
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-            </svg>
-          )}
-          <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
-        </button>
-      </footer>
+          <button
+            type="button"
+            className="theme-toggle"
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+            aria-pressed={theme === 'dark'}
+            onClick={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
+          >
+            {theme === 'dark' ? (
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            )}
+            <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+          </button>
+        </footer>
+      )}
 
       <WaitlistModal
         isOpen={isWaitlistOpen}
@@ -331,6 +514,7 @@ function App() {
         codeEntry={codeEntry}
         onShareWaitlist={handleOpenShare}
         onAccount={accountChanged}
+        onOpenConnections={openConnections}
         onClose={closeAccount}
         onJoinWaitlist={() => {
           closeAccount()

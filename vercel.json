@@ -4,13 +4,19 @@
     { "source": "/account-api/:path*", "destination": "https://myalter-backend.myalter-cloud.workers.dev/account-api/:path*" },
     { "source": "/desktop", "destination": "/" },
     { "source": "/signup", "destination": "/" },
-    { "source": "/invite", "destination": "/" }
+    { "source": "/invite", "destination": "/" },
+    { "source": "/dashboard", "destination": "/" },
+    { "source": "/connections", "destination": "/" },
+    { "source": "/connectors", "destination": "/" }
   ],
   "headers": [
     { "source": "/(.*)", "headers": [{ "key": "Content-Security-Policy", "value": "frame-ancestors 'none'" }] },
     { "source": "/account-api/:path*", "headers": [{ "key": "Cache-Control", "value": "private, no-store" }] },
     { "source": "/desktop", "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }] },
     { "source": "/signup", "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }] },
-    { "source": "/invite", "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }] }
+    { "source": "/invite", "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }] },
+    { "source": "/dashboard", "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }] },
+    { "source": "/connections", "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }] },
+    { "source": "/connectors", "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }] }
   ]
 }
