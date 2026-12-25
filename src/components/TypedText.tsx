@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 function prefersReducedMotion(): boolean {
   return (
@@ -7,93 +7,175 @@ function prefersReducedMotion(): boolean {
   )
 }
 
-type TypedTextProps = {
-  text: string
-  className?: string
-  /** Milliseconds to wait before typing starts. */
-  delay?: number
-  /** Milliseconds between each typed character. */
+export type TypedSequenceState = {
+  counts: number[]
+  activeIndex: number
+}
+
+type SequenceOptions = {
+  enabled?: boolean
+  startDelay?: number
   speed?: number
-  /** When set, the phrase retypes every `loopDuration` milliseconds. */
-  loopDuration?: number
+  eraseSpeed?: number
+  typeGap?: number
+  eraseGap?: number
+  holdMs?: number
+  restartGap?: number
 }
 
 /**
- * Reveals a phrase character by character like it's being written, with a caret.
- * Unwritten characters stay in place invisibly so the surrounding text wraps
- * naturally at every screen size, and a visually hidden copy keeps it readable
- * by screen readers.
+ * Drives multiple TypedText phrases from a single clock so they always stay
+ * in sync: type forward in order (1 -> N), hold, then backspace out in reverse
+ * order (N -> 1), pause briefly, and repeat with zero timer drift.
  */
-export function TypedText({ text, className, delay = 0, speed = 38, loopDuration }: TypedTextProps) {
-  const [count, setCount] = useState(() => (prefersReducedMotion() ? text.length : 0))
-  const [started, setStarted] = useState(() => prefersReducedMotion())
+export function useTypedSequence(
+  phrases: readonly string[],
+  {
+    enabled = true,
+    startDelay = 300,
+    speed = 38,
+    eraseSpeed = 22,
+    typeGap = 180,
+    eraseGap = 110,
+    holdMs = 1800,
+    restartGap = 380,
+  }: SequenceOptions = {},
+): TypedSequenceState {
+  const lengths = useMemo(() => phrases.map((p) => Array.from(p).length), [phrases])
+  const fullState = useMemo(
+    () => ({ counts: lengths, activeIndex: -1 }),
+    [lengths],
+  )
+  const emptyState = useMemo(
+    () => ({ counts: lengths.map(() => 0), activeIndex: -1 }),
+    [lengths],
+  )
+
+  const timeline = useMemo(() => {
+    const typeStarts: number[] = []
+    const typeEnds: number[] = []
+    let t = startDelay
+    for (let i = 0; i < lengths.length; i++) {
+      typeStarts.push(t)
+      t += lengths[i] * speed
+      typeEnds.push(t)
+      if (i < lengths.length - 1) t += typeGap
+    }
+    const holdEnd = t + holdMs
+    const eraseStarts = new Array<number>(lengths.length).fill(0)
+    const eraseEnds = new Array<number>(lengths.length).fill(0)
+    t = holdEnd
+    for (let i = lengths.length - 1; i >= 0; i--) {
+      eraseStarts[i] = t
+      t += lengths[i] * eraseSpeed
+      eraseEnds[i] = t
+      if (i > 0) t += eraseGap
+    }
+    return {
+      typeStarts,
+      typeEnds,
+      holdEnd,
+      eraseStarts,
+      eraseEnds,
+      cycleMs: t + restartGap,
+    }
+  }, [lengths, startDelay, speed, eraseSpeed, typeGap, eraseGap, holdMs, restartGap])
+
+  const [state, setState] = useState<TypedSequenceState>(() =>
+    !enabled || prefersReducedMotion() ? fullState : emptyState,
+  )
 
   useEffect(() => {
-    if (prefersReducedMotion()) {
-      setStarted(true)
-      setCount(text.length)
+    if (!enabled || prefersReducedMotion()) {
+      setState(fullState)
       return
     }
 
-    let delayTimer: number | undefined
-    let stepTimer: number | undefined
-    let cycleTimer: number | undefined
+    let rafId = 0
+    let origin = performance.now()
+    let prevKey = ''
 
-    const clearTimers = () => {
-      if (delayTimer !== undefined) window.clearTimeout(delayTimer)
-      if (stepTimer !== undefined) window.clearInterval(stepTimer)
-      delayTimer = undefined
-      stepTimer = undefined
+    const tick = (now: number) => {
+      const elapsed = (now - origin) % timeline.cycleMs
+      const counts = new Array<number>(lengths.length)
+      let activeIndex = -1
+
+      for (let i = 0; i < lengths.length; i++) {
+        const len = lengths[i]
+        if (elapsed < timeline.typeStarts[i]) {
+          counts[i] = 0
+        } else if (elapsed < timeline.typeEnds[i]) {
+          const step = Math.floor((elapsed - timeline.typeStarts[i]) / speed) + 1
+          counts[i] = Math.min(len, step)
+          activeIndex = i
+        } else if (elapsed < timeline.eraseStarts[i]) {
+          counts[i] = len
+        } else if (elapsed < timeline.eraseEnds[i]) {
+          const gone = Math.floor((elapsed - timeline.eraseStarts[i]) / eraseSpeed) + 1
+          counts[i] = Math.max(0, len - gone)
+          activeIndex = i
+        } else {
+          counts[i] = 0
+        }
+      }
+
+      const key = `${activeIndex}:${counts.join(',')}`
+      if (key !== prevKey) {
+        prevKey = key
+        setState({ counts, activeIndex })
+      }
+      rafId = window.requestAnimationFrame(tick)
     }
 
-    const begin = () => {
-      clearTimers()
-      setStarted(false)
-      setCount(0)
-
-      delayTimer = window.setTimeout(() => {
-        setStarted(true)
-        let next = 0
-        stepTimer = window.setInterval(() => {
-          next += 1
-          setCount(next)
-          if (next >= text.length) {
-            window.clearInterval(stepTimer)
-            stepTimer = undefined
-          }
-        }, speed)
-      }, delay)
+    const onVisibility = () => {
+      if (!document.hidden) origin = performance.now()
     }
-
-    begin()
-    if (loopDuration && loopDuration > 0) {
-      cycleTimer = window.setInterval(begin, loopDuration)
-    }
+    document.addEventListener('visibilitychange', onVisibility)
+    rafId = window.requestAnimationFrame(tick)
 
     return () => {
-      clearTimers()
-      if (cycleTimer !== undefined) window.clearInterval(cycleTimer)
+      window.cancelAnimationFrame(rafId)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [text, delay, speed, loopDuration])
+  }, [enabled, lengths, timeline, speed, eraseSpeed, fullState])
 
-  const done = count >= text.length
-  const classes = [
-    'typed',
-    className,
-    started ? 'typed--started' : '',
-    done ? 'typed--done' : '',
-  ]
-    .filter(Boolean)
-    .join(' ')
+  return state
+}
+
+type TypedTextProps = {
+  text: string
+  className?: string
+  /** Controlled character count (used with `useTypedSequence` for synced animation). */
+  count?: number
+  /** Whether this phrase currently owns the active typing/backspacing cursor. */
+  active?: boolean
+}
+
+/**
+ * Renders a phrase where every character keeps its fixed layout box at all
+ * frames (opacity-only reveal + zero-width overlay cursor) so surrounding text
+ * never shifts or re-wraps while typing or backspacing.
+ */
+export function TypedText({ text, className, count, active = false }: TypedTextProps) {
+  const chars = useMemo(() => Array.from(text), [text])
+  const visibleCount = count ?? chars.length
+  const showCursor = active && visibleCount > 0
+  const classes = ['typed', className, active ? 'typed--started' : ''].filter(Boolean).join(' ')
 
   return (
     <span className={classes}>
       <span className="typed-live" aria-hidden="true">
-        {text.slice(0, count)}
-        <span className="typed-caret" />
-      </span>
-      <span className="typed-rest" aria-hidden="true">
-        {text.slice(count)}
+        {chars.map((char, index) => (
+          <span
+            key={index}
+            className={
+              'typed-char' + (showCursor && index === visibleCount - 1 ? ' typed-char--cursor' : '')
+            }
+            data-shown={index < visibleCount}
+          >
+            {char}
+          </span>
+        ))}
       </span>
       <span className="visually-hidden">{text}</span>
     </span>

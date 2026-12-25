@@ -228,36 +228,36 @@ button:focus-visible {
 .tone-amber { color: var(--tone-amber); }
 
 /* Typewriter reveal for the colored phrases on the landing page.
-   Kept in normal inline flow so phrases wrap and align like plain text on mobile. */
-.typed-rest {
-  visibility: hidden;
-}
-
-.typed-caret {
-  display: inline-block;
-  width: 1px;
-  height: 1em;
-  margin-left: 1px;
-  vertical-align: -0.14em;
-  background: currentColor;
+   Every character keeps its exact layout box at all frames (opacity-only
+   reveal + zero-width overlay cursor) so line breaks and surrounding text
+   never shift during typing or loop restarts, and copy/paste never duplicates. */
+.typed-char {
   opacity: 0;
-  transition: opacity 0.25s ease 0.4s;
+  transition: opacity 0.14s ease;
 }
 
-.typed--started:not(.typed--done) .typed-caret {
+.typed-char[data-shown='true'] {
   opacity: 1;
-  transition: none;
-  animation: typedCaretBlink 0.8s step-end infinite;
 }
 
-@keyframes typedCaretBlink {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0;
-  }
+.typed-char--cursor {
+  position: relative;
+}
+
+.typed-char--cursor::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  top: 0.08em;
+  width: 1.5px;
+  height: 0.92em;
+  background: currentColor;
+  pointer-events: none;
+}
+
+.typed .visually-hidden {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .visually-hidden {
