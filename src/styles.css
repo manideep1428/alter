@@ -167,14 +167,215 @@ button:focus-visible {
 
 .header-links {
   display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 12px;
+}
+
+.header-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.account-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.account-avatar-btn {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  overflow: hidden;
+  border: 1.5px solid var(--surface-alt);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.account-avatar-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 999px;
+}
+
+.account-avatar-btn:hover {
+  border-color: var(--ink);
+  transform: scale(1.03);
+}
+
+[data-theme='dark'] .account-avatar-btn {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: #222226;
+  color: #f5f5f5;
+}
+
+[data-theme='dark'] .account-avatar-btn:hover {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: #2e2e33;
+}
+
+.account-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 80;
+  width: min(260px, calc(100vw - 32px));
+  padding: 8px;
+  border-radius: 14px;
+  border: 1px solid var(--surface-alt);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.18);
+  text-align: left;
+}
+
+[data-theme='dark'] .account-popover {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: #222226;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.48);
+}
+
+@supports (corner-shape: squircle) {
+  .account-popover {
+    border-radius: 22px;
+    corner-shape: squircle;
+  }
+
+  .account-popover-item {
+    border-radius: 12px;
+    corner-shape: squircle;
+  }
+}
+
+.account-popover-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--surface-alt);
+}
+
+[data-theme='dark'] .account-popover-head {
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.account-popover-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.account-popover-email {
+  font-size: 10px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.account-popover-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--tone-mint);
+}
+
+.account-popover-badge[data-state='uninvited'] {
+  color: var(--tone-accent);
+}
+
+.account-popover-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.account-popover-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.account-popover-item:hover:not(:disabled) {
+  background: var(--surface-alt);
+  color: var(--ink);
+}
+
+[data-theme='dark'] .account-popover-item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
+
+.account-popover-item.account-popover-logout:hover:not(:disabled),
+[data-theme='dark'] .account-popover-item.account-popover-logout:hover:not(:disabled) {
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+}
+
+.account-popover-item:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.header-link-btn--muted {
+  background: var(--surface-alt);
+  color: var(--ink);
+}
+
+[data-theme='dark'] .header-link-btn--muted {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+[data-theme='dark'] .header-link-btn--muted:hover {
+  background: var(--surface-alt);
+  color: var(--ink);
+}
+
+.header-link-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+@media (max-width: 560px) {
+  .site-header {
+    gap: 10px;
+    flex-wrap: wrap;
+  }
 }
 
 .header-link-btn {
   min-height: 40px;
   padding: 8px 19px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 10px;
   background: var(--surface);
   font-family: inherit;
   font-size: inherit;
