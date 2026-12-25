@@ -41,6 +41,176 @@
   margin: 0 auto 14px;
   color: var(--ink);
 }
+.account-mascot-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 124px;
+  height: 124px;
+  margin: 0 auto 10px;
+}
+.account-mascot {
+  position: relative;
+  display: block;
+  width: 96px;
+  height: auto;
+  user-select: none;
+  pointer-events: none;
+}
+.account-outcome[data-page='true'] {
+  text-align: center;
+}
+.outcome-account-corner {
+  position: fixed;
+  top: 22px;
+  right: 24px;
+  z-index: 90;
+}
+.account-outcome[data-page='true']::backdrop {
+  background: #17171a;
+}
+[data-theme='light'] .account-outcome[data-page='true']::backdrop {
+  background: var(--paper);
+}
+.account-outcome .waitlist-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 18px;
+  opacity: 0.8;
+}
+[data-theme='light'] .account-outcome .waitlist-close {
+  border-color: var(--surface-alt);
+  background: var(--surface);
+}
+.account-outcome .waitlist-close:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.1);
+}
+[data-theme='light'] .account-outcome .waitlist-close:hover {
+  background: var(--surface-alt);
+}
+.account-outcome .mini-modal-copy {
+  max-width: 380px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  margin-bottom: 18px;
+}
+.account-outcome .account-options {
+  gap: 10px;
+}
+.account-outcome .waitlist-submit {
+  width: 100%;
+  min-height: 44px;
+}
+.outcome-retry-icon {
+  display: block;
+  flex: none;
+}
+.account-outcome-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  background: #222226;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f5f5f5;
+}
+[data-theme='light'] .account-outcome-secondary {
+  background: var(--surface);
+  border-color: var(--surface-alt);
+  color: var(--ink);
+}
+.account-outcome-secondary:hover {
+  background: #2e2e33;
+  color: #fff;
+}
+[data-theme='light'] .account-outcome-secondary:hover {
+  background: var(--surface-alt);
+  color: var(--ink);
+}
+.account-outcome-link {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.account-outcome-link:hover {
+  color: var(--ink);
+}
+.account-outcome-subtle {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0.85;
+}
+.account-outcome-subtle:hover {
+  color: var(--ink);
+  opacity: 1;
+}
+.account-debug-reason {
+  display: block;
+  margin: -10px 0 6px;
+  font-size: 10px;
+  color: var(--muted);
+  opacity: 0.7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.outcome-invite-form {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+.outcome-invite-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #222226;
+  color: #f5f5f5;
+  font-family: inherit;
+  font-size: 12px;
+  text-align: center;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+[data-theme='light'] .outcome-invite-form input {
+  border-color: var(--surface-alt);
+  background: var(--surface);
+  color: var(--ink);
+}
+.outcome-invite-form input::placeholder {
+  color: var(--muted);
+}
+.outcome-invite-form input:focus {
+  border-color: var(--accent);
+}
+@supports (corner-shape: squircle) {
+  .outcome-invite-form input {
+    border-radius: 16px;
+    corner-shape: squircle;
+  }
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
 [data-theme='dark'] .account-mark {
   color: white;
 }
@@ -72,6 +242,9 @@
 }
 .account-dialog .open-desktop {
   text-decoration: none;
+}
+.account-dialog .open-desktop:hover {
+  color: var(--accent-contrast);
 }
 .account-dialog .decline-access {
   margin-top: 10px;
@@ -149,9 +322,15 @@
 }
 .account-action {
   background: var(--surface-alt);
-  border-radius: 7px;
+  border-radius: 8px;
   font-size: 11px;
   padding: 8px 12px;
+}
+@supports (corner-shape: squircle) {
+  .account-action {
+    border-radius: 13px;
+    corner-shape: squircle;
+  }
 }
 .account-action:hover {
   color: var(--tone-accent);

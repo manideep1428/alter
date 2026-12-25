@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { BrandLogo } from './BrandLogo'
+import { AccountMenu } from './AccountMenu'
 import { FriendForm, type InviteSummary } from './FriendForm'
+import sadCharacter from '../assets/sad-character.gif'
 import './account.css'
 
 type App = { slug: string; name: string; connected: boolean; needsSetup?: boolean }
@@ -34,9 +36,10 @@ function pairing(): Pairing | null {
   return { port, state, challenge }
 }
 
-const result = location.pathname === '/desktop'
+const rawResult = location.pathname === '/desktop'
   ? new URLSearchParams(location.hash.slice(1)).get('result')
   : location.pathname === '/signup' ? location.hash.slice(1) : ''
+const [result, resultReason] = (rawResult ?? '').split(':', 2)
 if (location.pathname === '/signup') history.replaceState(null, '', '/signup')
 export const desktopRequest = pairing()
 if (desktopRequest && result === 'denied') returnToDesktop(desktopRequest, 'declined')
@@ -67,14 +70,26 @@ async function api<T>(
     body: data ? JSON.stringify(data) : undefined,
     signal: AbortSignal.timeout(20000),
   })
+  if (path === 'redeem-invite' && !response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null
+    throw new InviteError(body?.error || 'Invalid, used, or expired invitation code.')
+  }
   if (path.startsWith('workos/') && !response.ok) {
-    if (response.status === 503)
+    if (response.status >= 500)
       throw new InviteError('Sign-in is temporarily unavailable. Please try again later.')
     if (response.status === 429)
       throw new InviteError('Too many attempts. Please wait before trying again.')
     if (response.status === 409)
       throw new InviteError('This account already exists. Log in to continue.')
-    throw new InviteError('Check your invitation and email. Used or expired invitations won’t work.')
+    if (response.status === 403)
+      throw new InviteError('Open the main website to sign in.')
+    const isInviteAttempt =
+      path === 'workos/check' || (data as { intent?: string } | undefined)?.intent === 'signup'
+    throw new InviteError(
+      isInviteAttempt
+        ? 'Check your invitation and email. Used or expired invitations won’t work.'
+        : 'Could not start sign-in. Please try again.',
+    )
   }
   if (response.status === 401) throw new Expired()
   if (path.startsWith('friends') && !response.ok) {
@@ -97,6 +112,7 @@ export function AccountDialog({
   codeEntry,
   onShareWaitlist,
   onAccount,
+  onOpenConnections,
   onClose,
   onJoinWaitlist,
 }: {
@@ -106,6 +122,7 @@ export function AccountDialog({
   codeEntry: boolean
   onShareWaitlist: () => void
   onAccount: (signedIn: boolean) => void
+  onOpenConnections?: () => void
   onClose: () => void
   onJoinWaitlist: () => void
 }) {
@@ -125,7 +142,7 @@ export function AccountDialog({
   const [link, setLink] = useState('')
   const [pending, setPending] = useState('')
   const sequence = useRef(0)
-  const joined = !!account && welcome && (result === 'launch' || result === 'joined')
+  const joined = !!account && welcome && result === 'launch'
   const launched = useRef(false)
   const started = useRef(false)
   const [openDesktop, setOpenDesktop] = useState(
@@ -133,8 +150,16 @@ export function AccountDialog({
   )
   const directory = !!account && desktop === undefined && !friend && !joined
   const showWelcome = loaded && !account && !friend && desktop !== null && screen === 'welcome'
+  const isOutcome = showWelcome && (result === 'expired' || result === 'denied')
   const [summary, setSummary] = useState<InviteSummary>()
   const [receipt, setReceipt] = useState('')
+  const [uninvited, setUninvited] = useState<{
+    name: string | null
+    email: string | null
+    avatar: string | null
+  } | null>(null)
+  const [loggingOut, setLoggingOut] = useState(false)
+  const [redeemCode, setRedeemCode] = useState('')
 
   const identify = useCallback(
     (name: string) => {
@@ -228,10 +253,41 @@ export function AccountDialog({
     }
   }, [friend, account, summary, busy, checkInvites])
 
-  const authenticate = useCallback((email?: string, invite?: string) => {
+  useEffect(() => {
+    if (!loaded || account || !isOutcome || result !== 'denied') return
+    let active = true
+    api<{ name: string | null; email: string | null; avatar?: string | null }>('uninvited')
+      .then((info) => {
+        if (active && (info.name || info.email)) {
+          setUninvited({ name: info.name, email: info.email, avatar: info.avatar ?? null })
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [loaded, account, isOutcome])
+
+  const authenticate = useCallback((email?: string, invite?: string, forceSwitch = false) => {
+    let switchAccount = forceSwitch
+    if (!invite && !switchAccount) {
+      try {
+        if (sessionStorage.getItem('myalter-switch-account') === '1') {
+          switchAccount = true
+          sessionStorage.removeItem('myalter-switch-account')
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
     void run('workos', async () => {
       const { url } = await api<{ url: string }>('workos/start', '', {
-        intent: invite ? 'signup' : 'login', code: invite, email, desktop, launch: openDesktop,
+        intent: invite ? 'signup' : 'login',
+        code: invite,
+        email,
+        desktop,
+        launch: openDesktop,
+        switchAccount: switchAccount || undefined,
       })
       const target = new URL(url)
       if (target.origin !== 'https://api.workos.com' ||
@@ -240,6 +296,41 @@ export function AccountDialog({
       window.location.assign(target.href)
     })
   }, [desktop, openDesktop, run])
+
+  const logoutUninvited = async () => {
+    if (loggingOut) return
+    setLoggingOut(true)
+    try {
+      await api('workos/logout', '', {})
+      try {
+        sessionStorage.setItem('myalter-switch-account', '1')
+      } catch {
+        // ignore storage errors
+      }
+    } catch {
+      // still clear local state and close back to home
+    } finally {
+      setUninvited(null)
+      setRedeemCode('')
+      setLoggingOut(false)
+      onClose()
+    }
+  }
+
+  const redeemInvite = () => {
+    const code = redeemCode.trim()
+    if (!code) {
+      setError('Enter your invitation code.')
+      return
+    }
+    void run('redeem', async () => {
+      const res = await api<{ account: string }>('redeem-invite', '', { code })
+      setUninvited(null)
+      setRedeemCode('')
+      identify(res.account)
+      if (onOpenConnections) onOpenConnections()
+    })
+  }
 
   useEffect(() => {
     if (!loaded || account || friend || screen !== 'login' || started.current || error) return
@@ -284,8 +375,12 @@ export function AccountDialog({
   )
 
   useEffect(() => {
-    if (directory) void refresh(false)
-  }, [directory, refresh])
+    if (directory && onOpenConnections) onOpenConnections()
+  }, [directory, onOpenConnections])
+
+  useEffect(() => {
+    if (directory && !onOpenConnections) void refresh(false)
+  }, [directory, onOpenConnections, refresh])
 
   const checkOnReturn = useEffectEvent(() => {
     if (!busy) void refresh(true, pending)
@@ -383,7 +478,11 @@ export function AccountDialog({
     <dialog
       ref={dialog}
       aria-labelledby="account-heading"
-      className={'waitlist-card account-dialog' + (directory ? ' directory' : ' account-entry')}
+      className={
+        'waitlist-card account-dialog' +
+        (directory ? ' directory' : ' account-entry') +
+        (isOutcome ? ' account-outcome' : '')
+      }
       data-page={(welcome || accepting) && !directory && !inviting}
       onCancel={(e) => {
         e.preventDefault()
@@ -399,8 +498,28 @@ export function AccountDialog({
       >
         ×
       </button>
+      {isOutcome && result === 'denied' && uninvited && (
+        <div className="outcome-account-corner">
+          <AccountMenu
+            name={uninvited.name}
+            email={uninvited.email}
+            avatar={uninvited.avatar}
+            badge="uninvited"
+            loggingOut={loggingOut}
+            onLogout={() => void logoutUninvited()}
+          />
+        </div>
+      )}
       {directory || friend === 'send' ? (
         <div className="letter-kicker kicker-brand"><BrandLogo size={15} /> my alter · early access</div>
+      ) : isOutcome ? (
+        <div className="account-mascot-wrap" aria-hidden="true">
+          <img
+            src={sadCharacter}
+            alt=""
+            className="account-mascot"
+          />
+        </div>
       ) : (
         <BrandLogo size={showWelcome || joined ? 64 : 44} className="account-mark" />
       )}
@@ -413,20 +532,134 @@ export function AccountDialog({
         <div className="account-options">
           <p className="mini-modal-copy">
             {result === 'denied'
-              ? 'This account doesn’t have access. Use the invited email address or join the waitlist.'
+              ? uninvited
+                ? 'Enter your invite code to unlock access, or switch to an invited email.'
+                : 'This account doesn’t have access yet. Log in first to enter your invite code, or join the waitlist.'
               : result === 'expired'
-              ? 'Please try again. Your invitation is still available if you haven’t used it.'
+              ? 'Your sign-in session expired or couldn’t be completed. Please try again.'
               : desktop
               ? 'Sign in or use your invitation to get started. You’ll confirm access before returning to the desktop app.'
               : 'Your personal AI coworker. Use your invitation to create an account and get started.'}
           </p>
-          <button className="waitlist-submit" onClick={() => changeScreen('signup')}>
-            Sign up with an invitation <span aria-hidden="true">→</span>
-          </button>
-          <button className="secondary-btn" onClick={() => changeScreen('login')}>
-            Log in to an existing account
-          </button>
-          <button className="account-text" onClick={waitlist}>Join the waitlist</button>
+          {import.meta.env.DEV && result === 'expired' && resultReason && (
+            <small className="account-debug-reason">Reason: {resultReason}</small>
+          )}
+          {result === 'denied' ? (
+            <>
+              {uninvited ? (
+                <form
+                  className="outcome-invite-form"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    redeemInvite()
+                  }}
+                >
+                  <label className="sr-only" htmlFor="post-auth-invite-code">
+                    Invitation code
+                  </label>
+                  <input
+                    id="post-auth-invite-code"
+                    type="text"
+                    autoFocus
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder="Enter invite code (mi_… or mf_…)"
+                    value={redeemCode}
+                    disabled={!!busy}
+                    onChange={(e) => {
+                      setRedeemCode(e.target.value)
+                      if (error) setError('')
+                    }}
+                  />
+                  <button className="waitlist-submit" type="submit" disabled={!!busy}>
+                    {busy === 'redeem' ? 'Checking…' : 'Unlock access'}{' '}
+                    {busy !== 'redeem' && <span aria-hidden="true">→</span>}
+                  </button>
+                </form>
+              ) : (
+                <button className="waitlist-submit" onClick={() => changeScreen('login')}>
+                  Log in <span aria-hidden="true">→</span>
+                </button>
+              )}
+              <button
+                className="secondary-btn account-outcome-secondary"
+                onClick={() => {
+                  try {
+                    sessionStorage.setItem('myalter-switch-account', '1')
+                  } catch {
+                    // ignore storage errors
+                  }
+                  changeScreen('login')
+                }}
+              >
+                Log in with a different account
+              </button>
+              <button className="account-text account-outcome-subtle" onClick={waitlist}>
+                Join the waitlist
+              </button>
+            </>
+          ) : result === 'expired' ? (
+            <>
+              <button className="waitlist-submit" onClick={() => changeScreen('login')}>
+                Try again{' '}
+                <svg
+                  className="outcome-retry-icon"
+                  viewBox="0 0 24 24"
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                  <path d="M21 3v6h-6" />
+                </svg>
+              </button>
+              <button
+                className="secondary-btn account-outcome-secondary"
+                onClick={() => changeScreen('signup')}
+              >
+                Sign up with an invitation <span aria-hidden="true">→</span>
+              </button>
+              <button
+                className="account-text account-outcome-link"
+                onClick={() => changeScreen('login')}
+              >
+                Log in to an existing account
+              </button>
+              <button className="account-text account-outcome-subtle" onClick={waitlist}>
+                Join the waitlist
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="waitlist-submit" onClick={() => changeScreen('signup')}>
+                Sign up with an invitation <span aria-hidden="true">→</span>
+              </button>
+              <button
+                className={'secondary-btn' + (isOutcome ? ' account-outcome-secondary' : '')}
+                onClick={() => {
+                  try {
+                    if (isOutcome) sessionStorage.setItem('myalter-switch-account', '1')
+                  } catch {
+                    // ignore storage errors
+                  }
+                  changeScreen('login')
+                }}
+              >
+                {isOutcome ? 'Log in with a different account' : 'Log in to an existing account'}
+              </button>
+              <button
+                className={'account-text' + (isOutcome ? ' account-outcome-subtle' : '')}
+                onClick={waitlist}
+              >
+                Join the waitlist
+              </button>
+            </>
+          )}
         </div>
       ) : joined ? (
         <div className="account-options">
@@ -436,7 +669,12 @@ export function AccountDialog({
               : 'Your account is ready. Open MyAlter to connect this computer, or stay here to manage your apps.'}
           </p>
           <a className="waitlist-submit open-desktop" href={desktopLink}>Open MyAlter desktop <span aria-hidden="true">↗</span></a>
-          <button className="account-text" onClick={onClose}>Continue on the website</button>
+          <button
+            className="account-text"
+            onClick={() => (onOpenConnections ? onOpenConnections() : onClose())}
+          >
+            Continue on the website
+          </button>
           <small>If the app doesn’t open, choose Settings → General → Sign in in MyAlter.</small>
         </div>
       ) : friend === 'accept' && account ? (
