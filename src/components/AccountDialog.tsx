@@ -132,7 +132,9 @@ export function AccountDialog({
   const [inviting, setInviting] = useState(false)
   const [enteredCode, setEnteredCode] = useState('')
   const friend = accepting ? 'accept' : inviting ? 'send' : undefined
-  const isEmailInvite = enteredCode.trim().startsWith('mf_')
+  const isEmailInvite =
+    enteredCode.trim().startsWith('mf_') ||
+    /^[A-HJ-NP-Z2-9]{8}$/i.test(enteredCode.trim().replace(/[\s-]+/g, ''))
   const [loaded, setLoaded] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -562,8 +564,10 @@ export function AccountDialog({
                     type="text"
                     autoFocus
                     autoComplete="off"
+                    autoCapitalize="characters"
                     spellCheck={false}
-                    placeholder="Enter invite code (mi_… or mf_…)"
+                    maxLength={67}
+                    placeholder="Enter 8-character invite code"
                     value={redeemCode}
                     disabled={!!busy}
                     onChange={(e) => {
@@ -682,7 +686,7 @@ export function AccountDialog({
           This browser is already signed in. To accept an invitation for another account, open the
           email link in a private window.
         </p>
-      ) : friend === 'accept' && !/^mf_(?:[a-f0-9]{32}|[a-f0-9]{64})$/.test(friendToken) ? (
+      ) : friend === 'accept' && !/^(?:[A-HJ-NP-Z2-9]{8}|mf_(?:[a-f0-9]{32}|[a-f0-9]{64}))$/i.test(friendToken) ? (
         <p>Open the full invitation link from your email to continue.</p>
       ) : friend && (account || friend === 'accept') ? (
         <>
@@ -751,10 +755,10 @@ export function AccountDialog({
               </p>
               <div className="field-group">
                 <label htmlFor="invite-code">Invitation code</label>
-                <input key="code" id="invite-code" name="invite" type="password" autoComplete="one-time-code"
-                  spellCheck={false} required maxLength={67} value={enteredCode}
+                <input key="code" id="invite-code" name="invite" type="text" autoComplete="one-time-code"
+                  autoCapitalize="characters" spellCheck={false} required maxLength={67} value={enteredCode}
                   onChange={(event) => setEnteredCode(event.target.value)}
-                  placeholder="Paste your code" />
+                  placeholder="e.g. A7K9M2X4" />
               </div>
               <button className="waitlist-submit" disabled={!!busy}>
                 {busy ? 'Checking invitation…' : 'Continue →'}
@@ -766,7 +770,13 @@ export function AccountDialog({
                 Invitation confirmed. Use the same email with Google or an email code on WorkOS.
               </p>
               <div className="field-group">
-                <label htmlFor="friend-email">{isEmailInvite ? 'Email that received the invitation' : 'Email address'}</label>
+                <label htmlFor="friend-email">
+                  {enteredCode.trim().startsWith('mf_')
+                    ? 'Email that received the invitation'
+                    : isEmailInvite
+                      ? 'Email address (must match if invited by email)'
+                      : 'Email address'}
+                </label>
                 <input key="email" id="friend-email" name="email" type="email" autoComplete="email"
                   maxLength={254} required placeholder="you@example.com" />
               </div>
