@@ -20,7 +20,7 @@ const THEME_STORAGE_KEY = 'myalter-theme'
 const SIGNED_IN_HINT = 'myalter-check-session'
 const REF_STORAGE_KEY = 'myalter-ref'
 const TRACKED_QUERY_KEY = 'myalter-tracked-query'
-const accountRoutes = ['/desktop', '/invite', '/signup']
+const accountRoutes = ['/desktop', '/invite', '/signup', '/login']
 const dashboardPaths = ['/dashboard', '/connections', '/connectors']
 const TYPED_PHRASES = [
   'MyAlter',
