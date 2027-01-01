@@ -178,7 +178,15 @@ function App() {
   const [shareError, setShareError] = useState<string | null>(null)
 
   useEffect(() => {
-    const syncRoute = () => setRoute(resolveRoute())
+    const syncRoute = () => {
+      // A browser may reuse the cancelled sign-in tab. AccountDialog reads and
+      // removes the one-use pairing fragment when the document starts.
+      if (location.pathname === '/desktop' && new URLSearchParams(location.hash.slice(1)).has('challenge')) {
+        location.reload()
+        return
+      }
+      setRoute(resolveRoute())
+    }
     window.addEventListener('hashchange', syncRoute)
     window.addEventListener('popstate', syncRoute)
     return () => {
